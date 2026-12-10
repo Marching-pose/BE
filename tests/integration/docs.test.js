@@ -16,6 +16,9 @@ describe('API Explorer Dashboard (/ & /docs)', () => {
       expect(res.status).toBe(200);
       expect(res.headers['content-type']).toContain('text/html');
       expect(res.text).toContain('Marching Pose API');
+      expect(res.text).toContain('id="guide-banner"');
+      expect(res.text).toContain('id="tutorial-modal"');
+      expect(res.text).toContain('id="open-guide-btn"');
       expect(res.text).toContain('/docs/styles.css');
       expect(res.text).toContain('/docs/app.js');
       expect(res.text).not.toMatch(/<script(?![^>]*\bsrc=)/i);

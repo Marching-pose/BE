@@ -2,6 +2,81 @@
   const VARS_STORAGE_KEY = 'mp_api_vars_v1';
   const THEME_STORAGE_KEY = 'mp_api_theme_v1';
   const HISTORY_STORAGE_KEY = 'mp_api_history_v1';
+  const GUIDE_COLLAPSED_KEY = 'mp_api_guide_collapsed_v1';
+  const GUIDE_DONE_KEY = 'mp_api_guide_done_v1';
+
+  const TUTORIAL_STEPS = [
+    {
+      shortTitle: 'Cek Koneksi',
+      title: 'Langkah 1: Cek Koneksi Backend & Database',
+      summary:
+        'Pastikan backend dan koneksi database Supabase dalam status siap sebelum mulai menguji endpoint lain.',
+      bullets: [
+        'Pilih endpoint Health Check (GET {{base_url}}/health) di folder 01 Health & Store.',
+        'Klik tombol Send (atau tekan Ctrl+Enter / Cmd+Enter).',
+        'Pastikan status response adalah 200 OK dengan isi data.status = "ok" dan data.database = "up".',
+      ],
+      tip: 'Base URL otomatis mengarah ke server tempat dashboard ini dibuka (saat live di Vercel atau saat jalan di localhost).',
+      actionLabel: 'Coba: Buka Health Check',
+      actionType: 'health',
+    },
+    {
+      shortTitle: 'Login & Token',
+      title: 'Langkah 2: Login untuk Mengisi Token JWT Otomatis',
+      summary:
+        'Endpoint bertanda Customer atau Admin membutuhkan header Authorization Bearer token. Dashboard ini menangkap token secara otomatis saat login berhasil.',
+      bullets: [
+        'Buka folder 02 Auth, pilih Register Customer atau Login (POST {{base_url}}/auth/login).',
+        'Ubah email dan password pada tab Body sesuai akun customer atau admin.',
+        'Klik Send. Jika berhasil, dashboard otomatis mengisi {{token}} atau {{admin_token}} dan indikator pill di atas berubah menjadi Aktif.',
+      ],
+      tip: 'Anda bisa menyimpan dua token sekaligus (Customer Token dan Admin Token) sehingga mudah berpindah menguji hak akses.',
+      actionLabel: 'Coba: Buka Endpoint Login',
+      actionType: 'login',
+    },
+    {
+      shortTitle: 'Atur Variables',
+      title: 'Langkah 3: Atur Variables & ID Dinamis',
+      summary:
+        'Path seperti /products/{{product_id}} atau /orders/{{order_id}} memakai variable yang nilainya bisa diganti satu kali di menu Variables & Auth.',
+      bullets: [
+        'Klik tombol Variables & Auth di pojok kanan atas (atau klik pill Customer/Admin Token).',
+        'Sesuaikan product_id, order_id, customer_id, category_id, atau payment_id sesuai ID dari hasil response list.',
+        'Klik Simpan. Semua perubahan tersimpan di localStorage browser Anda.',
+      ],
+      tip: 'Di bawah kolom URL selalu tampil baris URL Terresolusi agar Anda bisa mengecek hasil penggantian {{variable}} sebelum menekan Send.',
+      actionLabel: 'Coba: Buka Variables & Auth',
+      actionType: 'vars',
+    },
+    {
+      shortTitle: 'Uji Endpoint',
+      title: 'Langkah 4: Filter Hak Akses, Edit Request & Baca Response',
+      summary:
+        'Gunakan sidebar untuk mencari endpoint dan menyaring hak akses, lalu ubah parameter atau body sesuai kebutuhan fitur frontend.',
+      bullets: [
+        'Gunakan kotak pencarian dan tombol filter Public / Customer / Admin di sidebar kiri.',
+        'Tab Params sinkron dua arah dengan query string URL (?page=1&limit=10). Tab Body menyediakan tombol Format JSON.',
+        'Panel Response di bawah menampilkan status HTTP, latency (ms), ukuran payload, headers, serta 15 riwayat request di tab History.',
+      ],
+      tip: 'Khusus endpoint Export Orders CSV, tombol Download CSV akan muncul otomatis di bar response.',
+      actionLabel: 'Coba: Buka List Products',
+      actionType: 'test',
+    },
+    {
+      shortTitle: 'Salin Kode FE',
+      title: 'Langkah 5: Salin Snippet Axios / Fetch / cURL ke Project FE',
+      summary:
+        'Setelah request dan payload sesuai, langsung salin kode integrasi yang sudah terisi URL terresolusi, header Authorization, dan JSON body.',
+      bullets: [
+        'Buka tab Code di bagian request.',
+        'Pilih format Axios, Fetch, atau cURL sesuai library HTTP yang dipakai frontend.',
+        'Klik Copy Code untuk menyalin, atau klik Download Postman JSON di header atas jika ingin impor ke aplikasi desktop Postman.',
+      ],
+      tip: 'Di project frontend React/Next/Vite, simpan base URL ke env (misalnya VITE_API_URL) dan kirim token lewat interceptor Axios.',
+      actionLabel: 'Coba: Buka Tab Code',
+      actionType: 'code',
+    },
+  ];
 
   const state = {
     collection: null,
@@ -17,6 +92,9 @@
     params: [],
     headers: [],
     history: [],
+    guideCollapsed: false,
+    guideDone: {},
+    tutorialStepIndex: 0,
     lastResponseText: '',
     lastCsvText: '',
     lastCsvFilename: 'orders-export.csv',
@@ -78,6 +156,22 @@
     cancelVarsBtn: document.getElementById('cancel-vars-btn'),
     clearTokensBtn: document.getElementById('clear-tokens-btn'),
     resetVarsBtn: document.getElementById('reset-vars-btn'),
+    openGuideBtn: document.getElementById('open-guide-btn'),
+    openGuideModalBtn: document.getElementById('open-guide-modal-btn'),
+    toggleGuideBtn: document.getElementById('toggle-guide-btn'),
+    guideProgress: document.getElementById('guide-progress'),
+    guideStepsStrip: document.getElementById('guide-steps-strip'),
+    guideStepBtns: document.querySelectorAll('[data-step-index]'),
+    tutorialModal: document.getElementById('tutorial-modal'),
+    tutorialStepCounter: document.getElementById('tutorial-step-counter'),
+    tutorialTitle: document.getElementById('tutorial-title'),
+    tutorialStepper: document.getElementById('tutorial-stepper'),
+    tutorialBody: document.getElementById('tutorial-body'),
+    tutorialTip: document.getElementById('tutorial-tip'),
+    closeTutorialBtn: document.getElementById('close-tutorial-btn'),
+    tutorialPrevBtn: document.getElementById('tutorial-prev-btn'),
+    tutorialActionBtn: document.getElementById('tutorial-action-btn'),
+    tutorialNextBtn: document.getElementById('tutorial-next-btn'),
     toast: document.getElementById('toast'),
   };
 
@@ -174,6 +268,185 @@
     };
     if (!state.variables.base_url) {
       state.variables.base_url = defaults.base_url;
+    }
+  }
+
+  function loadGuideState() {
+    try {
+      state.guideCollapsed = localStorage.getItem(GUIDE_COLLAPSED_KEY) === 'true';
+      const rawDone = localStorage.getItem(GUIDE_DONE_KEY);
+      if (rawDone) {
+        const parsed = JSON.parse(rawDone);
+        if (parsed && typeof parsed === 'object') {
+          state.guideDone = parsed;
+        }
+      }
+    } catch (_err) {
+      state.guideCollapsed = false;
+      state.guideDone = {};
+    }
+    applyGuideCollapsed();
+    renderGuideStrip();
+  }
+
+  function persistGuideState() {
+    try {
+      localStorage.setItem(GUIDE_COLLAPSED_KEY, String(state.guideCollapsed));
+      localStorage.setItem(GUIDE_DONE_KEY, JSON.stringify(state.guideDone));
+    } catch (_err) {
+      // Ignore storage failures.
+    }
+  }
+
+  function applyGuideCollapsed() {
+    els.guideStepsStrip.hidden = state.guideCollapsed;
+    els.toggleGuideBtn.setAttribute('aria-expanded', String(!state.guideCollapsed));
+    els.toggleGuideBtn.textContent = state.guideCollapsed ? 'Tampilkan' : 'Sembunyikan';
+  }
+
+  function renderGuideStrip() {
+    let completed = 0;
+    els.guideStepBtns.forEach((btn) => {
+      const idx = String(btn.dataset.stepIndex);
+      const isDone = Boolean(state.guideDone[idx]);
+      if (isDone) {
+        completed += 1;
+      }
+      btn.classList.toggle('is-done', isDone);
+      const statusEl = btn.querySelector('[data-step-status]');
+      if (statusEl) {
+        statusEl.textContent = isDone ? 'Selesai' : 'Belum';
+      }
+    });
+    els.guideProgress.textContent = `${completed}/${TUTORIAL_STEPS.length} langkah selesai`;
+  }
+
+  function markGuideStepDone(index) {
+    const key = String(index);
+    if (state.guideDone[key]) {
+      return;
+    }
+    state.guideDone[key] = true;
+    persistGuideState();
+    renderGuideStrip();
+    if (!els.tutorialModal.hidden) {
+      renderTutorialModal();
+    }
+  }
+
+  function renderTutorialModal() {
+    const idx = state.tutorialStepIndex;
+    const step = TUTORIAL_STEPS[idx];
+    els.tutorialStepCounter.textContent = `Langkah ${idx + 1} dari ${TUTORIAL_STEPS.length}`;
+    els.tutorialTitle.textContent = step.title;
+
+    els.tutorialStepper.replaceChildren();
+    TUTORIAL_STEPS.forEach((item, i) => {
+      const dotBtn = document.createElement('button');
+      dotBtn.type = 'button';
+      const isDone = Boolean(state.guideDone[String(i)]);
+      dotBtn.className = `tutorial-step-dot${i === idx ? ' is-active' : ''}${isDone ? ' is-done' : ''}`;
+      if (i === idx) {
+        dotBtn.setAttribute('aria-current', 'step');
+      }
+
+      const numSpan = document.createElement('span');
+      numSpan.className = 'tutorial-dot-num';
+      numSpan.textContent = `${i + 1}.`;
+
+      const labelSpan = document.createElement('span');
+      labelSpan.className = 'tutorial-dot-label';
+      labelSpan.textContent = item.shortTitle;
+
+      dotBtn.append(numSpan, labelSpan);
+      dotBtn.addEventListener('click', () => {
+        state.tutorialStepIndex = i;
+        renderTutorialModal();
+      });
+      els.tutorialStepper.appendChild(dotBtn);
+    });
+
+    els.tutorialBody.replaceChildren();
+    const summaryP = document.createElement('p');
+    summaryP.className = 'tutorial-summary';
+    summaryP.textContent = step.summary;
+    els.tutorialBody.appendChild(summaryP);
+
+    const ul = document.createElement('ul');
+    ul.className = 'tutorial-list';
+    for (const bullet of step.bullets) {
+      const li = document.createElement('li');
+      li.textContent = bullet;
+      ul.appendChild(li);
+    }
+    els.tutorialBody.appendChild(ul);
+
+    els.tutorialTip.textContent = `Tips: ${step.tip}`;
+    els.tutorialPrevBtn.disabled = idx === 0;
+    els.tutorialNextBtn.textContent = idx === TUTORIAL_STEPS.length - 1 ? 'Selesai' : 'Lanjut';
+    els.tutorialActionBtn.textContent = step.actionLabel;
+  }
+
+  function openTutorialModal(stepIndex = 0) {
+    const safeIdx = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, Number(stepIndex) || 0));
+    state.tutorialStepIndex = safeIdx;
+    renderTutorialModal();
+    els.tutorialModal.hidden = false;
+  }
+
+  function closeTutorialModal() {
+    els.tutorialModal.hidden = true;
+  }
+
+  function findEndpointByUrlFragment(fragment, method = null) {
+    return state.endpoints.find((ep) => {
+      const matchesUrl = ep.rawUrl.includes(fragment);
+      const matchesMethod = method ? ep.method === method : true;
+      return matchesUrl && matchesMethod;
+    });
+  }
+
+  function runTutorialAction() {
+    const step = TUTORIAL_STEPS[state.tutorialStepIndex];
+    closeTutorialModal();
+
+    if (step.actionType === 'health') {
+      const ep = findEndpointByUrlFragment('/health', 'GET');
+      if (ep) {
+        selectEndpoint(ep);
+      }
+      showToast('Klik Send untuk menguji koneksi ke server & database');
+      return;
+    }
+
+    if (step.actionType === 'login') {
+      const ep = findEndpointByUrlFragment('/auth/login', 'POST');
+      if (ep) {
+        selectEndpoint(ep);
+        setReqTab('body');
+      }
+      showToast('Isi email & password lalu klik Send untuk auto-capture token');
+      return;
+    }
+
+    if (step.actionType === 'vars') {
+      openVarsModal('base_url');
+      return;
+    }
+
+    if (step.actionType === 'test') {
+      const ep = findEndpointByUrlFragment('/products?', 'GET') || findEndpointByUrlFragment('/products', 'GET');
+      if (ep) {
+        selectEndpoint(ep);
+        setReqTab('params');
+      }
+      showToast('Ubah query di tab Params lalu klik Send');
+      return;
+    }
+
+    if (step.actionType === 'code') {
+      setReqTab('code');
+      showToast('Pilih Axios, Fetch, atau cURL lalu klik Copy Code');
     }
   }
 
@@ -702,6 +975,9 @@
     for (const id of ['params', 'headers', 'body', 'code']) {
       document.getElementById(`req-panel-${id}`).hidden = id !== tabName;
     }
+    if (tabName === 'code') {
+      markGuideStepDone(4);
+    }
   }
 
   function setResTab(tabName) {
@@ -775,10 +1051,12 @@
     if (role === 'admin') {
       state.variables.admin_token = token;
       persistVariables();
+      markGuideStepDone(1);
       showToast('Admin token otomatis disimpan ke {{admin_token}}');
     } else {
       state.variables.token = token;
       persistVariables();
+      markGuideStepDone(1);
       showToast('Customer token otomatis disimpan ke {{token}}');
     }
   }
@@ -857,6 +1135,14 @@
         } catch (_err) {
           state.lastResponseText = rawText;
           els.resBody.textContent = rawText || '(Respons kosong)';
+        }
+      }
+
+      if (response.ok) {
+        if (resolvedUrl.endsWith('/health')) {
+          markGuideStepDone(0);
+        } else {
+          markGuideStepDone(3);
         }
       }
 
@@ -1030,6 +1316,7 @@
 
     els.copyCodeBtn.addEventListener('click', async () => {
       await navigator.clipboard.writeText(els.codeSnippet.textContent || '');
+      markGuideStepDone(4);
       showToast('Snippet kode disalin ke clipboard');
     });
 
@@ -1067,6 +1354,38 @@
       renderHistory();
     });
 
+    els.openGuideBtn.addEventListener('click', () => openTutorialModal(0));
+    els.openGuideModalBtn.addEventListener('click', () => openTutorialModal(state.tutorialStepIndex));
+    els.toggleGuideBtn.addEventListener('click', () => {
+      state.guideCollapsed = !state.guideCollapsed;
+      applyGuideCollapsed();
+      persistGuideState();
+    });
+    els.guideStepBtns.forEach((btn) => {
+      btn.addEventListener('click', () => openTutorialModal(Number(btn.dataset.stepIndex)));
+    });
+    els.closeTutorialBtn.addEventListener('click', closeTutorialModal);
+    els.tutorialModal.addEventListener('click', (e) => {
+      if (e.target === els.tutorialModal) {
+        closeTutorialModal();
+      }
+    });
+    els.tutorialPrevBtn.addEventListener('click', () => {
+      if (state.tutorialStepIndex > 0) {
+        state.tutorialStepIndex -= 1;
+        renderTutorialModal();
+      }
+    });
+    els.tutorialNextBtn.addEventListener('click', () => {
+      if (state.tutorialStepIndex < TUTORIAL_STEPS.length - 1) {
+        state.tutorialStepIndex += 1;
+        renderTutorialModal();
+      } else {
+        closeTutorialModal();
+      }
+    });
+    els.tutorialActionBtn.addEventListener('click', runTutorialAction);
+
     els.openVarsBtn.addEventListener('click', () => openVarsModal());
     els.customerPill.addEventListener('click', () => openVarsModal('token'));
     els.adminPill.addEventListener('click', () => openVarsModal('admin_token'));
@@ -1086,6 +1405,10 @@
         state.variables[key] = String(formData.get(key) ?? '').trim();
       }
       persistVariables();
+      markGuideStepDone(2);
+      if (state.variables.token || state.variables.admin_token) {
+        markGuideStepDone(1);
+      }
       closeVarsModal();
       showToast('Variables & Auth berhasil disimpan');
     });
@@ -1107,13 +1430,15 @@
 
     document.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        if (els.varsModal.hidden) {
+        if (els.varsModal.hidden && els.tutorialModal.hidden) {
           e.preventDefault();
           sendRequest();
         }
       }
       if (e.key === 'Escape') {
-        if (!els.varsModal.hidden) {
+        if (!els.tutorialModal.hidden) {
+          closeTutorialModal();
+        } else if (!els.varsModal.hidden) {
           closeVarsModal();
         } else if (els.sidebar.classList.contains('is-open')) {
           closeDrawer();
@@ -1126,6 +1451,7 @@
     initTheme();
     bindEvents();
     loadHistory();
+    loadGuideState();
 
     try {
       const res = await fetch('/docs/collection.json');
@@ -1138,6 +1464,9 @@
       els.endpointCount.textContent = `${state.endpoints.length} endpoints`;
 
       loadStoredVariables(collection.variable);
+      if (state.variables.token || state.variables.admin_token) {
+        markGuideStepDone(1);
+      }
       updateTokenPills();
       renderSidebar();
 

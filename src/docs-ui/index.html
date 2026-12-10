@@ -55,6 +55,9 @@
           <span>Admin Token:</span>
           <strong data-token-state>Belum diset</strong>
         </button>
+        <button id="open-guide-btn" class="btn btn-secondary" type="button">
+          Panduan
+        </button>
         <button id="open-vars-btn" class="btn btn-secondary" type="button">
           Variables &amp; Auth
         </button>
@@ -102,6 +105,81 @@
       </aside>
 
       <main class="workbench">
+        <section id="guide-banner" class="panel guide-banner" aria-label="Panduan penggunaan">
+          <div class="guide-header">
+            <div class="guide-header-left">
+              <h2 class="guide-title">Panduan Cepat Integrasi FE (5 Langkah)</h2>
+              <span id="guide-progress" class="badge-count">0/5 langkah selesai</span>
+            </div>
+            <div class="guide-header-actions">
+              <button id="open-guide-modal-btn" class="btn btn-small btn-primary" type="button">
+                Buka Tutorial Lengkap
+              </button>
+              <button
+                id="toggle-guide-btn"
+                class="btn btn-small btn-secondary"
+                type="button"
+                aria-expanded="true"
+                aria-controls="guide-steps-strip"
+              >
+                Sembunyikan
+              </button>
+            </div>
+          </div>
+          <ol id="guide-steps-strip" class="guide-strip">
+            <li>
+              <button class="guide-step-btn" type="button" data-step-index="0">
+                <span class="guide-step-top">
+                  <span class="guide-step-num">1</span>
+                  <span class="guide-step-status" data-step-status>Belum</span>
+                </span>
+                <span class="guide-step-title">Cek Koneksi</span>
+                <span class="guide-step-sub">GET /health</span>
+              </button>
+            </li>
+            <li>
+              <button class="guide-step-btn" type="button" data-step-index="1">
+                <span class="guide-step-top">
+                  <span class="guide-step-num">2</span>
+                  <span class="guide-step-status" data-step-status>Belum</span>
+                </span>
+                <span class="guide-step-title">Login &amp; Token</span>
+                <span class="guide-step-sub">POST /auth/login</span>
+              </button>
+            </li>
+            <li>
+              <button class="guide-step-btn" type="button" data-step-index="2">
+                <span class="guide-step-top">
+                  <span class="guide-step-num">3</span>
+                  <span class="guide-step-status" data-step-status>Belum</span>
+                </span>
+                <span class="guide-step-title">Atur Variables</span>
+                <span class="guide-step-sub">base_url &amp; ID</span>
+              </button>
+            </li>
+            <li>
+              <button class="guide-step-btn" type="button" data-step-index="3">
+                <span class="guide-step-top">
+                  <span class="guide-step-num">4</span>
+                  <span class="guide-step-status" data-step-status>Belum</span>
+                </span>
+                <span class="guide-step-title">Uji Endpoint</span>
+                <span class="guide-step-sub">Params, Body &amp; Response</span>
+              </button>
+            </li>
+            <li>
+              <button class="guide-step-btn" type="button" data-step-index="4">
+                <span class="guide-step-top">
+                  <span class="guide-step-num">5</span>
+                  <span class="guide-step-status" data-step-status>Belum</span>
+                </span>
+                <span class="guide-step-title">Salin Kode FE</span>
+                <span class="guide-step-sub">Axios, Fetch, cURL</span>
+              </button>
+            </li>
+          </ol>
+        </section>
+
         <section class="panel request-panel" aria-label="Pengaturan request">
           <div class="endpoint-meta-bar">
             <div class="endpoint-title-wrap">
@@ -410,6 +488,55 @@
             </div>
           </div>
         </form>
+      </div>
+    </div>
+
+    <div
+      id="tutorial-modal"
+      class="modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="tutorial-title"
+      hidden
+    >
+      <div class="modal-card tutorial-card">
+        <div class="modal-header">
+          <div>
+            <p id="tutorial-step-counter" class="helper-text">Langkah 1 dari 5</p>
+            <h2 id="tutorial-title" class="modal-title">Panduan Integrasi API</h2>
+          </div>
+          <button
+            id="close-tutorial-btn"
+            class="btn btn-icon"
+            type="button"
+            aria-label="Tutup tutorial"
+          >
+            &times;
+          </button>
+        </div>
+
+        <nav id="tutorial-stepper" class="tutorial-stepper" aria-label="Tahapan tutorial"></nav>
+
+        <div class="tutorial-content">
+          <div id="tutorial-body" class="tutorial-body"></div>
+          <p id="tutorial-tip" class="tutorial-tip"></p>
+        </div>
+
+        <div class="modal-footer">
+          <div class="modal-footer-left">
+            <button id="tutorial-prev-btn" class="btn btn-secondary" type="button">
+              Sebelumnya
+            </button>
+          </div>
+          <div class="modal-footer-right">
+            <button id="tutorial-action-btn" class="btn btn-secondary" type="button">
+              Coba Sekarang
+            </button>
+            <button id="tutorial-next-btn" class="btn btn-primary" type="button">
+              Lanjut
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
