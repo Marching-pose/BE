@@ -69,6 +69,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   margin: 0;
@@ -516,6 +520,11 @@ body {
 .role-admin {
   background: var(--delete-bg);
   color: var(--delete-fg);
+}
+
+.role-auth {
+  background: var(--patch-bg);
+  color: var(--patch-fg);
 }
 
 .request-bar {

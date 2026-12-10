@@ -4,6 +4,7 @@
   const HISTORY_STORAGE_KEY = 'mp_api_history_v1';
   const GUIDE_COLLAPSED_KEY = 'mp_api_guide_collapsed_v1';
   const GUIDE_DONE_KEY = 'mp_api_guide_done_v1';
+  const LAST_AUTH_VAR_KEY = 'mp_api_last_auth_v1';
 
   const TUTORIAL_STEPS = [
     {
@@ -95,6 +96,7 @@
     guideCollapsed: false,
     guideDone: {},
     tutorialStepIndex: 0,
+    lastAuthVar: 'token',
     lastResponseText: '',
     lastCsvText: '',
     lastCsvFilename: 'orders-export.csv',
@@ -222,6 +224,9 @@
       (h) => String(h.key || '').toLowerCase() === 'authorization'
     );
     const authValue = String(authHeader?.value || '');
+    if (rawUrl.includes('/auth/me') || rawUrl.includes('/auth/logout')) {
+      return 'Auth';
+    }
     if (
       authValue.includes('{{admin_token}}') ||
       rawUrl.includes('/admin/') ||
@@ -268,6 +273,15 @@
     };
     if (!state.variables.base_url) {
       state.variables.base_url = defaults.base_url;
+    }
+
+    try {
+      const storedLastAuth = localStorage.getItem(LAST_AUTH_VAR_KEY);
+      if (storedLastAuth === 'token' || storedLastAuth === 'admin_token') {
+        state.lastAuthVar = storedLastAuth;
+      }
+    } catch (_err) {
+      state.lastAuthVar = 'token';
     }
   }
 
@@ -608,13 +622,48 @@
     }
   }
 
+  function isSharedAuthEndpoint() {
+    const rawUrl = els.reqUrl.value || '';
+    const active = state.endpoints.find((ep) => ep.id === state.activeId);
+    return (
+      active?.role === 'Auth' ||
+      rawUrl.includes('/auth/me') ||
+      rawUrl.includes('/auth/logout')
+    );
+  }
+
+  function resolveEffectiveAuthVar() {
+    const hasCustomer = Boolean(String(state.variables.token || '').trim());
+    const hasAdmin = Boolean(String(state.variables.admin_token || '').trim());
+    if (state.lastAuthVar === 'admin_token' && hasAdmin) {
+      return 'admin_token';
+    }
+    if (state.lastAuthVar === 'token' && hasCustomer) {
+      return 'token';
+    }
+    if (hasCustomer) {
+      return 'token';
+    }
+    if (hasAdmin) {
+      return 'admin_token';
+    }
+    return 'token';
+  }
+
   function getResolvedHeaders() {
     const out = {};
+    const sharedAuth = isSharedAuthEndpoint();
+    const varsForHeader = sharedAuth
+      ? { ...state.variables, token: state.variables[resolveEffectiveAuthVar()] || '' }
+      : state.variables;
+
     for (const h of state.headers) {
       if (!h.enabled || !h.key.trim()) {
         continue;
       }
-      out[h.key.trim()] = interpolate(h.value, state.variables);
+      const key = h.key.trim();
+      const sourceVars = key.toLowerCase() === 'authorization' ? varsForHeader : state.variables;
+      out[key] = interpolate(h.value, sourceVars);
     }
     return out;
   }
@@ -889,7 +938,11 @@
         if (!ep) {
           return false;
         }
-        if (state.roleFilter !== 'all' && ep.role !== state.roleFilter) {
+        if (
+          state.roleFilter !== 'all' &&
+          ep.role !== state.roleFilter &&
+          !(ep.role === 'Auth' && (state.roleFilter === 'Customer' || state.roleFilter === 'Admin'))
+        ) {
           return false;
         }
         if (!q) {
@@ -1050,11 +1103,23 @@
     const role = parsedJson?.data?.user?.role;
     if (role === 'admin') {
       state.variables.admin_token = token;
+      state.lastAuthVar = 'admin_token';
+      try {
+        localStorage.setItem(LAST_AUTH_VAR_KEY, 'admin_token');
+      } catch (_err) {
+        // Ignore storage failure.
+      }
       persistVariables();
       markGuideStepDone(1);
       showToast('Admin token otomatis disimpan ke {{admin_token}}');
     } else {
       state.variables.token = token;
+      state.lastAuthVar = 'token';
+      try {
+        localStorage.setItem(LAST_AUTH_VAR_KEY, 'token');
+      } catch (_err) {
+        // Ignore storage failure.
+      }
       persistVariables();
       markGuideStepDone(1);
       showToast('Customer token otomatis disimpan ke {{token}}');
@@ -1144,6 +1209,14 @@
         } else {
           markGuideStepDone(3);
         }
+      } else if (
+        response.status === 401 &&
+        !isSharedAuthEndpoint() &&
+        !String(state.variables.token || '').trim() &&
+        String(state.variables.admin_token || '').trim() &&
+        state.headers.some((h) => h.enabled && String(h.value || '').includes('{{token}}'))
+      ) {
+        showToast('Endpoint ini khusus Customer. Login sebagai customer untuk mengisi {{token}}.');
       }
 
       pushHistory({
@@ -1403,6 +1476,18 @@
       const formData = new FormData(els.varsForm);
       for (const key of Object.keys(state.variables)) {
         state.variables[key] = String(formData.get(key) ?? '').trim();
+      }
+      const hasCustomer = Boolean(state.variables.token);
+      const hasAdmin = Boolean(state.variables.admin_token);
+      if (hasAdmin && !hasCustomer) {
+        state.lastAuthVar = 'admin_token';
+      } else if (hasCustomer && !hasAdmin) {
+        state.lastAuthVar = 'token';
+      }
+      try {
+        localStorage.setItem(LAST_AUTH_VAR_KEY, state.lastAuthVar);
+      } catch (_err) {
+        // Ignore storage failure.
       }
       persistVariables();
       markGuideStepDone(2);
