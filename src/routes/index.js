@@ -1,0 +1,40 @@
+import { Router } from 'express';
+import authRoutes from '../modules/auth/auth.routes.js';
+import adminCategoriesRoutes from '../modules/categories/admin.categories.routes.js';
+import categoriesRoutes from '../modules/categories/categories.routes.js';
+import adminChatbotRoutes from '../modules/chatbot/admin.chatbot.routes.js';
+import chatbotRoutes from '../modules/chatbot/chatbot.routes.js';
+import adminCustomersRoutes from '../modules/customers/admin.customers.routes.js';
+import healthRoutes from '../modules/health/health.routes.js';
+import adminOrdersRoutes from '../modules/orders/admin.orders.routes.js';
+import ordersRoutes from '../modules/orders/orders.routes.js';
+import whatsappRoutes from '../modules/orders/whatsapp.routes.js';
+import adminPaymentsRoutes from '../modules/payments/admin.payments.routes.js';
+import adminProductsRoutes from '../modules/products/admin.products.routes.js';
+import productsRoutes from '../modules/products/products.routes.js';
+import adminDashboardRoutes from '../modules/reports/admin.dashboard.routes.js';
+import adminReportsRoutes from '../modules/reports/admin.reports.routes.js';
+import storeRoutes from '../modules/store/store.routes.js';
+import testimonialsRoutes from '../modules/testimonials/testimonials.routes.js';
+
+const router = Router();
+
+router.use('/admin/categories', adminCategoriesRoutes);
+router.use('/admin/chatbot', adminChatbotRoutes);
+router.use('/admin/customers', adminCustomersRoutes);
+router.use('/admin/dashboard', adminDashboardRoutes);
+router.use('/admin/orders', adminOrdersRoutes);
+router.use('/admin/payments', adminPaymentsRoutes);
+router.use('/admin/products', adminProductsRoutes);
+router.use('/admin/reports', adminReportsRoutes);
+router.use('/auth', authRoutes);
+router.use('/categories', categoriesRoutes);
+router.use('/chatbot', chatbotRoutes);
+router.use('/health', healthRoutes);
+router.use('/orders', ordersRoutes);
+router.use('/products', productsRoutes);
+router.use('/store-info', storeRoutes);
+router.use('/testimonials', testimonialsRoutes);
+router.use('/whatsapp', whatsappRoutes);
+
+export default router;

@@ -1,0 +1,530 @@
+{
+  "info": {
+    "name": "Marching Pose API (v1)",
+    "description": "Koleksi endpoint REST API Marching Pose untuk pengujian lokal dan deploy Vercel.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:3000/api/v1" },
+    { "key": "token", "value": "" },
+    { "key": "admin_token", "value": "" },
+    { "key": "product_id", "value": "1" },
+    { "key": "order_id", "value": "1" },
+    { "key": "customer_id", "value": "1" },
+    { "key": "category_id", "value": "1" },
+    { "key": "payment_id", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "01 Health & Store",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": { "method": "GET", "url": "{{base_url}}/health" }
+        },
+        {
+          "name": "Store Info",
+          "request": { "method": "GET", "url": "{{base_url}}/store-info" }
+        },
+        {
+          "name": "Testimonials",
+          "request": { "method": "GET", "url": "{{base_url}}/testimonials?limit=6" }
+        }
+      ]
+    },
+    {
+      "name": "02 Auth",
+      "item": [
+        {
+          "name": "Register Customer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Budi Santoso\",\n  \"email\": \"budi@example.test\",\n  \"password\": \"Password123\",\n  \"phone_wa\": \"081234567890\",\n  \"institution_name\": \"SMAN 1 Semarang\",\n  \"address\": \"Jl. Pandanaran No. 1, Semarang\"\n}"
+            },
+            "url": "{{base_url}}/auth/register"
+          }
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"owner@example.test\",\n  \"password\": \"GantiPasswordAnda\"\n}"
+            },
+            "url": "{{base_url}}/auth/login"
+          }
+        },
+        {
+          "name": "Get Profile (Me)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{base_url}}/auth/me"
+          }
+        },
+        {
+          "name": "Update Profile (Me)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Budi Santoso\",\n  \"address\": \"Jl. Pemuda No. 5, Semarang\"\n}"
+            },
+            "url": "{{base_url}}/auth/me"
+          }
+        },
+        {
+          "name": "Change Password",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_password\": \"Password123\",\n  \"new_password\": \"PasswordBaru456\"\n}"
+            },
+            "url": "{{base_url}}/auth/me/password"
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{base_url}}/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Catalog Public",
+      "item": [
+        {
+          "name": "List Categories",
+          "request": { "method": "GET", "url": "{{base_url}}/categories" }
+        },
+        {
+          "name": "List Products",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/products?page=1&limit=10&sort=name"
+          }
+        },
+        {
+          "name": "Get Product Detail",
+          "request": { "method": "GET", "url": "{{base_url}}/products/{{product_id}}" }
+        }
+      ]
+    },
+    {
+      "name": "04 Customer Orders & WhatsApp",
+      "item": [
+        {
+          "name": "Preview WhatsApp Message",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recipient_name\": \"Budi Santoso\",\n  \"recipient_phone\": \"081234567890\",\n  \"shipping_address\": \"Jl. Pandanaran No. 1, Semarang\",\n  \"shipping_province\": \"Jawa Tengah\",\n  \"payment_scheme\": \"dp_50\",\n  \"items\": [\n    { \"product_id\": 1, \"quantity\": 5, \"customer_notes\": \"Warna hitam\" }\n  ]\n}"
+            },
+            "url": "{{base_url}}/whatsapp/preview"
+          }
+        },
+        {
+          "name": "Create Order (Customer)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recipient_name\": \"Budi Santoso\",\n  \"recipient_phone\": \"081234567890\",\n  \"shipping_address\": \"Jl. Pandanaran No. 1, Semarang\",\n  \"shipping_province\": \"Jawa Tengah\",\n  \"payment_scheme\": \"dp_50\",\n  \"items\": [\n    { \"product_id\": 1, \"quantity\": 5, \"customer_notes\": \"Warna hitam\" }\n  ]\n}"
+            },
+            "url": "{{base_url}}/orders"
+          }
+        },
+        {
+          "name": "List My Orders",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{base_url}}/orders?page=1&limit=10"
+          }
+        },
+        {
+          "name": "Get My Order Detail",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{base_url}}/orders/{{order_id}}"
+          }
+        },
+        {
+          "name": "Record WhatsApp Redirect",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{base_url}}/orders/{{order_id}}/wa-redirect"
+          }
+        },
+        {
+          "name": "Repeat My Order",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{base_url}}/orders/{{order_id}}/repeat"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Admin Customers",
+      "item": [
+        {
+          "name": "List Customers",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/customers?page=1&limit=10"
+          }
+        },
+        {
+          "name": "Create Customer",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Rina Kusuma\",\n  \"email\": \"rina@example.test\",\n  \"phone_wa\": \"081298765432\",\n  \"institution_name\": \"SMPN 2 Yogyakarta\",\n  \"address\": \"Jl. Malioboro No. 12, Yogyakarta\"\n}"
+            },
+            "url": "{{base_url}}/admin/customers"
+          }
+        },
+        {
+          "name": "Get Customer Detail",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/customers/{{customer_id}}"
+          }
+        },
+        {
+          "name": "Update Customer",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_active\": true,\n  \"institution_name\": \"SMPN 2 Yogyakarta\"\n}"
+            },
+            "url": "{{base_url}}/admin/customers/{{customer_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Admin Catalog",
+      "item": [
+        {
+          "name": "Create Category",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Bendera Colour Guard\",\n  \"description\": \"Perlengkapan colour guard marching band\"\n}"
+            },
+            "url": "{{base_url}}/admin/categories"
+          }
+        },
+        {
+          "name": "Update Category",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Bendera & Properti CG\"\n}"
+            },
+            "url": "{{base_url}}/admin/categories/{{category_id}}"
+          }
+        },
+        {
+          "name": "Delete Category",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/categories/{{category_id}}"
+          }
+        },
+        {
+          "name": "Create Product",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category_id\": 1,\n  \"name\": \"Snare Drum 13\\\"\",\n  \"base_price\": 1350000,\n  \"default_material\": \"Stainless steel\",\n  \"default_size_info\": \"13 inch\"\n}"
+            },
+            "url": "{{base_url}}/admin/products"
+          }
+        },
+        {
+          "name": "Update Product",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"base_price\": 1400000,\n  \"is_available\": true\n}"
+            },
+            "url": "{{base_url}}/admin/products/{{product_id}}"
+          }
+        },
+        {
+          "name": "Delete Product",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/products/{{product_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Admin Orders & Status",
+      "item": [
+        {
+          "name": "List Admin Orders",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/orders?page=1&limit=10&sort=newest"
+          }
+        },
+        {
+          "name": "Create Admin Order",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_id\": 2,\n  \"shipping_province\": \"D.I. Yogyakarta\",\n  \"payment_scheme\": \"dp_50\",\n  \"items\": [\n    { \"product_id\": 1, \"quantity\": 4, \"unit_price\": 1450000 }\n  ],\n  \"admin_notes\": \"Harga disepakati via WA\"\n}"
+            },
+            "url": "{{base_url}}/admin/orders"
+          }
+        },
+        {
+          "name": "Get Admin Order Detail",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/orders/{{order_id}}"
+          }
+        },
+        {
+          "name": "Update Admin Order",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"final_total\": 5600000,\n  \"admin_notes\": \"Diskon kesepakatan\"\n}"
+            },
+            "url": "{{base_url}}/admin/orders/{{order_id}}"
+          }
+        },
+        {
+          "name": "Update Order Status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_status\": \"dalam_produksi\",\n  \"note\": \"DP sudah masuk\"\n}"
+            },
+            "url": "{{base_url}}/admin/orders/{{order_id}}/status"
+          }
+        },
+        {
+          "name": "Repeat Order (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/orders/{{order_id}}/repeat"
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 Admin Payments",
+      "item": [
+        {
+          "name": "Record Order Payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 2800000,\n  \"payment_type\": \"dp\",\n  \"method\": \"transfer\",\n  \"note\": \"DP 50%\"\n}"
+            },
+            "url": "{{base_url}}/admin/orders/{{order_id}}/payments"
+          }
+        },
+        {
+          "name": "List Order Payments",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/orders/{{order_id}}/payments"
+          }
+        },
+        {
+          "name": "List All Payments",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/payments?page=1&limit=10"
+          }
+        },
+        {
+          "name": "Delete Payment",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/payments/{{payment_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 Admin Reports & Dashboard",
+      "item": [
+        {
+          "name": "Sales Summary",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/reports/sales/summary"
+          }
+        },
+        {
+          "name": "Sales Trend",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/reports/sales/trend?interval=month"
+          }
+        },
+        {
+          "name": "Top Products",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/reports/sales/top-products?limit=5&by=quantity"
+          }
+        },
+        {
+          "name": "Admin Dashboard",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/dashboard"
+          }
+        },
+        {
+          "name": "Export Orders CSV",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/reports/export/orders.csv?mask=true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 Chatbot & Logs",
+      "item": [
+        {
+          "name": "Chatbot Customer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"session_id\": \"demo-session-001\",\n  \"message\": \"Harga snare drum berapa kak?\"\n}"
+            },
+            "url": "{{base_url}}/chatbot/customer"
+          }
+        },
+        {
+          "name": "Chatbot Owner",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Bagaimana omzet bulan ini?\"\n}"
+            },
+            "url": "{{base_url}}/chatbot/owner"
+          }
+        },
+        {
+          "name": "List Chatbot Logs",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/chatbot/logs?page=1&limit=10"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "Marching Pose",
+  "tagline": "Pengadaan alat musik drumband dan seragam marching band",
+  "description": "[TODO: minta data asli ke owner] Layanan pemesanan peralatan drumband, seragam marching band, dan aksesoris untuk sekolah, instansi, maupun komunitas.",
+  "address": "[TODO: minta data asli ke owner] Alamat workshop dan toko Marching Pose",
+  "operating_hours": "[TODO: minta data asli ke owner] Senin-Sabtu, jam operasional menunggu konfirmasi owner",
+  "whatsapp_number": "[TODO: isi OWNER_WHATSAPP_NUMBER di .env]",
+  "payment_info": "[TODO: minta data asli ke owner] Mendukung pembayaran DP 50% atau pelunasan penuh setelah kesepakatan harga melalui WhatsApp.",
+  "order_flow": [
+    "Pilih produk dari katalog dan kirim formulir pesanan untuk mendapatkan estimasi awal.",
+    "Lanjutkan ke WhatsApp dengan pesan pesanan otomatis untuk berdiskusi dan menyepakati spesifikasi serta harga final bersama owner.",
+    "Lakukan pembayaran DP atau pelunasan sesuai kesepakatan agar pesanan diproses hingga selesai."
+  ]
+}
