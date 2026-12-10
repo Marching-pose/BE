@@ -7,6 +7,7 @@ import { requestId } from './middlewares/requestId.js';
 import { generalLimiter } from './middlewares/rateLimit.js';
 import { notFound } from './middlewares/notFound.js';
 import { errorHandler } from './middlewares/errorHandler.js';
+import docsRoutes from './modules/docs/docs.routes.js';
 import v1Routes from './routes/index.js';
 
 const app = express();
@@ -35,6 +36,7 @@ if (env.NODE_ENV !== 'test') {
   app.use(morgan(':method :url :status :response-time ms'));
 }
 
+app.use('/', docsRoutes);
 app.use('/api/v1', generalLimiter, v1Routes);
 
 app.use(notFound);

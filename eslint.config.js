@@ -25,4 +25,12 @@ export default [
       ],
     },
   },
+  {
+    files: ['src/docs-ui/**/*.js'],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+      },
+    },
+  },
 ];

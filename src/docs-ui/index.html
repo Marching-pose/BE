@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Marching Pose API Explorer</title>
+    <link rel="stylesheet" href="/docs/styles.css" />
+    <script src="/docs/app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-left">
+        <button
+          id="sidebar-toggle"
+          class="btn btn-icon mobile-only"
+          type="button"
+          aria-label="Buka daftar endpoint"
+          aria-expanded="false"
+          aria-controls="sidebar"
+        >
+          <span class="menu-bars" aria-hidden="true"></span>
+        </button>
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">MP</span>
+          <div>
+            <div class="brand-title-row">
+              <h1 class="brand-title">Marching Pose API</h1>
+              <span id="endpoint-count" class="badge-count">v1</span>
+            </div>
+            <p class="brand-sub">API Explorer untuk integrasi Frontend</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button
+          id="customer-token-pill"
+          class="token-pill"
+          type="button"
+          data-open-vars="token"
+          title="Kelola token customer"
+        >
+          <span class="pill-dot" aria-hidden="true"></span>
+          <span>Customer Token:</span>
+          <strong data-token-state>Belum diset</strong>
+        </button>
+        <button
+          id="admin-token-pill"
+          class="token-pill"
+          type="button"
+          data-open-vars="admin_token"
+          title="Kelola token admin"
+        >
+          <span class="pill-dot" aria-hidden="true"></span>
+          <span>Admin Token:</span>
+          <strong data-token-state>Belum diset</strong>
+        </button>
+        <button id="open-vars-btn" class="btn btn-secondary" type="button">
+          Variables &amp; Auth
+        </button>
+        <a
+          class="btn btn-secondary"
+          href="/docs/collection.json"
+          download="marching-pose-postman.json"
+        >
+          Download Postman JSON
+        </a>
+        <button
+          id="theme-toggle"
+          class="btn btn-secondary"
+          type="button"
+          aria-label="Ubah tema warna"
+        >
+          Mode Gelap
+        </button>
+      </div>
+    </header>
+
+    <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+
+    <div class="workspace">
+      <aside id="sidebar" class="sidebar" aria-label="Daftar endpoint API">
+        <div class="sidebar-controls">
+          <label class="sr-only" for="endpoint-search">Cari endpoint</label>
+          <input
+            id="endpoint-search"
+            class="input"
+            type="search"
+            placeholder="Cari endpoint, path, atau method..."
+            autocomplete="off"
+          />
+          <div class="role-filters" role="group" aria-label="Filter hak akses">
+            <button class="chip is-active" type="button" data-role-filter="all">Semua</button>
+            <button class="chip" type="button" data-role-filter="Public">Public</button>
+            <button class="chip" type="button" data-role-filter="Customer">Customer</button>
+            <button class="chip" type="button" data-role-filter="Admin">Admin</button>
+          </div>
+        </div>
+        <nav id="collection-tree" class="collection-tree" aria-label="Folder koleksi API">
+          <p class="empty-note">Memuat daftar endpoint...</p>
+        </nav>
+      </aside>
+
+      <main class="workbench">
+        <section class="panel request-panel" aria-label="Pengaturan request">
+          <div class="endpoint-meta-bar">
+            <div class="endpoint-title-wrap">
+              <span id="active-role-badge" class="role-badge role-public">Public</span>
+              <h2 id="active-endpoint-name" class="endpoint-name">Pilih endpoint di sidebar</h2>
+            </div>
+            <span id="active-folder-name" class="folder-crumb">Koleksi v1</span>
+          </div>
+
+          <form id="request-form" class="request-bar">
+            <label class="sr-only" for="req-method">Method HTTP</label>
+            <select id="req-method" class="select method-select">
+              <option value="GET">GET</option>
+              <option value="POST">POST</option>
+              <option value="PUT">PUT</option>
+              <option value="PATCH">PATCH</option>
+              <option value="DELETE">DELETE</option>
+            </select>
+            <label class="sr-only" for="req-url">URL Endpoint</label>
+            <input
+              id="req-url"
+              class="input url-input"
+              type="text"
+              placeholder="{{base_url}}/health"
+              spellcheck="false"
+            />
+            <button id="send-btn" class="btn btn-primary" type="submit">
+              <span>Send</span>
+              <kbd class="kbd-hint">Ctrl+Enter</kbd>
+            </button>
+            <button id="cancel-btn" class="btn btn-danger-outline" type="button" hidden>
+              Batal
+            </button>
+          </form>
+
+          <div class="resolved-bar">
+            <span class="resolved-label">URL Terresolusi:</span>
+            <code id="resolved-url-preview" class="resolved-url">-</code>
+          </div>
+
+          <div class="tabs-bar" role="tablist" aria-label="Bagian request">
+            <button
+              class="tab-btn is-active"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              data-req-tab="params"
+            >
+              Params <span id="params-count" class="tab-count">0</span>
+            </button>
+            <button
+              class="tab-btn"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              data-req-tab="headers"
+            >
+              Headers <span id="headers-count" class="tab-count">0</span>
+            </button>
+            <button
+              class="tab-btn"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              data-req-tab="body"
+            >
+              Body
+            </button>
+            <button
+              class="tab-btn"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              data-req-tab="code"
+            >
+              Code
+            </button>
+          </div>
+
+          <div class="tab-panels">
+            <div id="req-panel-params" class="tab-panel" role="tabpanel">
+              <div class="kv-toolbar">
+                <span class="helper-text">Sinkron otomatis dengan query string URL.</span>
+                <button id="add-param-btn" class="btn btn-small btn-secondary" type="button">
+                  + Tambah Param
+                </button>
+              </div>
+              <div class="kv-table-wrap">
+                <table class="kv-table">
+                  <thead>
+                    <tr>
+                      <th class="col-check">Aktif</th>
+                      <th>Key</th>
+                      <th>Value</th>
+                      <th class="col-act">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="params-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div id="req-panel-headers" class="tab-panel" role="tabpanel" hidden>
+              <div class="kv-toolbar">
+                <span class="helper-text">Gunakan <code>{{token}}</code> atau <code>{{admin_token}}</code> pada Authorization.</span>
+                <button id="add-header-btn" class="btn btn-small btn-secondary" type="button">
+                  + Tambah Header
+                </button>
+              </div>
+              <div class="kv-table-wrap">
+                <table class="kv-table">
+                  <thead>
+                    <tr>
+                      <th class="col-check">Aktif</th>
+                      <th>Key</th>
+                      <th>Value</th>
+                      <th class="col-act">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="headers-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div id="req-panel-body" class="tab-panel" role="tabpanel" hidden>
+              <div class="kv-toolbar">
+                <span id="body-helper" class="helper-text">Raw JSON UTF-8</span>
+                <div class="toolbar-actions">
+                  <span id="body-error" class="inline-error" role="alert"></span>
+                  <button id="format-body-btn" class="btn btn-small btn-secondary" type="button">
+                    Format JSON
+                  </button>
+                </div>
+              </div>
+              <label class="sr-only" for="req-body">JSON Request Body</label>
+              <textarea
+                id="req-body"
+                class="code-editor"
+                spellcheck="false"
+                placeholder='{"key": "value"}'
+              ></textarea>
+            </div>
+
+            <div id="req-panel-code" class="tab-panel" role="tabpanel" hidden>
+              <div class="kv-toolbar">
+                <div class="subtabs" role="tablist" aria-label="Format snippet kode">
+                  <button
+                    class="chip is-active"
+                    type="button"
+                    role="tab"
+                    aria-selected="true"
+                    data-code-lang="axios"
+                  >
+                    Axios
+                  </button>
+                  <button
+                    class="chip"
+                    type="button"
+                    role="tab"
+                    aria-selected="false"
+                    data-code-lang="fetch"
+                  >
+                    Fetch
+                  </button>
+                  <button
+                    class="chip"
+                    type="button"
+                    role="tab"
+                    aria-selected="false"
+                    data-code-lang="curl"
+                  >
+                    cURL
+                  </button>
+                </div>
+                <button id="copy-code-btn" class="btn btn-small btn-secondary" type="button">
+                  Copy Code
+                </button>
+              </div>
+              <pre id="code-snippet" class="code-box"></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel response-panel" aria-label="Hasil response">
+          <div class="response-header">
+            <div class="tabs-bar response-tabs" role="tablist" aria-label="Bagian response">
+              <button
+                class="tab-btn is-active"
+                type="button"
+                role="tab"
+                aria-selected="true"
+                data-res-tab="body"
+              >
+                Body
+              </button>
+              <button
+                class="tab-btn"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                data-res-tab="headers"
+              >
+                Headers <span id="res-headers-count" class="tab-count">0</span>
+              </button>
+              <button
+                class="tab-btn"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                data-res-tab="history"
+              >
+                History <span id="history-count" class="tab-count">0</span>
+              </button>
+            </div>
+
+            <div class="response-metrics">
+              <span id="res-status" class="status-pill status-idle">Siap</span>
+              <span id="res-time" class="metric-text">0 ms</span>
+              <span id="res-size" class="metric-text">0 B</span>
+              <button id="download-csv-btn" class="btn btn-small btn-secondary" type="button" hidden>
+                Download CSV
+              </button>
+              <button id="copy-res-btn" class="btn btn-small btn-secondary" type="button">
+                Copy Response
+              </button>
+            </div>
+          </div>
+
+          <div class="tab-panels response-panels">
+            <div id="res-panel-body" class="tab-panel" role="tabpanel">
+              <div id="res-empty" class="empty-state">
+                Pilih endpoint di panel kiri lalu klik <strong>Send</strong> untuk melihat respons langsung dari server.
+              </div>
+              <pre id="res-body" class="code-box response-code" hidden></pre>
+            </div>
+
+            <div id="res-panel-headers" class="tab-panel" role="tabpanel" hidden>
+              <div class="kv-table-wrap">
+                <table class="kv-table">
+                  <thead>
+                    <tr>
+                      <th>Header</th>
+                      <th>Value</th>
+                    </tr>
+                  </thead>
+                  <tbody id="res-headers-tbody">
+                    <tr>
+                      <td colspan="2" class="empty-cell">Belum ada response header.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div id="res-panel-history" class="tab-panel" role="tabpanel" hidden>
+              <div class="kv-toolbar">
+                <span class="helper-text">15 request terakhir di sesi browser ini.</span>
+                <button id="clear-history-btn" class="btn btn-small btn-secondary" type="button">
+                  Bersihkan History
+                </button>
+              </div>
+              <ul id="res-history" class="history-list">
+                <li class="empty-cell">Belum ada riwayat request.</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div
+      id="vars-modal"
+      class="modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="vars-modal-title"
+      hidden
+    >
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <h2 id="vars-modal-title" class="modal-title">Variables &amp; Auth</h2>
+            <p class="helper-text">
+              Nilai disimpan di localStorage browser. Login di <code>POST /auth/login</code> akan mengisi token otomatis.
+            </p>
+          </div>
+          <button id="close-vars-btn" class="btn btn-icon" type="button" aria-label="Tutup modal">
+            &times;
+          </button>
+        </div>
+
+        <form id="vars-form" class="modal-body">
+          <div id="vars-fields" class="vars-grid"></div>
+          <div class="modal-footer">
+            <div class="modal-footer-left">
+              <button id="clear-tokens-btn" class="btn btn-secondary" type="button">
+                Hapus Tokens
+              </button>
+              <button id="reset-vars-btn" class="btn btn-secondary" type="button">
+                Reset Default
+              </button>
+            </div>
+            <div class="modal-footer-right">
+              <button id="cancel-vars-btn" class="btn btn-secondary" type="button">Tutup</button>
+              <button class="btn btn-primary" type="submit">Simpan</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </body>
+</html>
