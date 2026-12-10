@@ -47,6 +47,7 @@ describe('parseEnv', () => {
 
     expect(parsed.PORT).toBe(4000);
     expect(parsed.corsOrigins).toEqual(['http://localhost:5173', 'https://app.example.com']);
+    expect(parsed.GENAI_TIMEOUT_MS).toBe(20000);
   });
 
   it('throws when DATABASE_URL is missing or JWT_SECRET is too short', () => {

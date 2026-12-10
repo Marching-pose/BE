@@ -4,7 +4,7 @@ import { buildOwnerFallbackReply } from '../../src/modules/reports/reports.helpe
 import { createGenaiClient } from '../../src/integrations/genaiClient.js';
 
 describe('region mapping & grouping', () => {
-  it('maps DIY, Jawa Non-DIY, Luar Jawa, and empty/null provinces accurately', () => {
+  it('maps all 7 DS regions, abbreviations, empty/null, and unrecognized provinces accurately', () => {
     expect(mapProvinceToRegion('D.I. Yogyakarta')).toBe('D.I. Yogyakarta');
     expect(mapProvinceToRegion('DI Yogyakarta')).toBe('D.I. Yogyakarta');
     expect(mapProvinceToRegion('Daerah Istimewa Yogyakarta')).toBe('D.I. Yogyakarta');
@@ -13,14 +13,25 @@ describe('region mapping & grouping', () => {
       expect(mapProvinceToRegion(prov)).toBe('Jawa Non-DIY');
     }
 
-    expect(mapProvinceToRegion('Sumatera Utara')).toBe('Luar Jawa');
+    expect(mapProvinceToRegion('Sumatera Utara')).toBe('Sumatera');
+    expect(mapProvinceToRegion('Kalimantan Timur')).toBe('Kalimantan');
+    expect(mapProvinceToRegion('Kaltim')).toBe('Kalimantan');
+    expect(mapProvinceToRegion('Sulawesi Selatan')).toBe('Sulawesi');
+    expect(mapProvinceToRegion('Sulsel')).toBe('Sulawesi');
+    expect(mapProvinceToRegion('Bali')).toBe('Bali & Nusa Tenggara');
+    expect(mapProvinceToRegion('NTB')).toBe('Bali & Nusa Tenggara');
+    expect(mapProvinceToRegion('NTT')).toBe('Bali & Nusa Tenggara');
+    expect(mapProvinceToRegion('Maluku Utara')).toBe('Maluku & Papua');
+    expect(mapProvinceToRegion('Papua Barat Daya')).toBe('Maluku & Papua');
+
     expect(mapProvinceToRegion(null)).toBe('Tidak diketahui');
     expect(mapProvinceToRegion('   ')).toBe('Tidak diketahui');
+    expect(mapProvinceToRegion('Luar Negeri')).toBe('Lainnya');
   });
 
-  it('groups sales by region, sorts by total_omzet desc, and omits 0-order buckets', () => {
+  it('groups sales by region with integer totals, sorts by total_omzet desc, and omits 0-order buckets', () => {
     const grouped = groupSalesByRegion([
-      { shipping_province: 'D.I. Yogyakarta', jumlah_pesanan: 3, total_omzet: 4200000 },
+      { shipping_province: 'D.I. Yogyakarta', jumlah_pesanan: 3, total_omzet: 4200000.4 },
       { shipping_province: 'Jawa Tengah', jumlah_pesanan: 4, total_omzet: 5200000 },
       { shipping_province: 'Jawa Timur', jumlah_pesanan: 2, total_omzet: 3000000 },
       { shipping_province: 'Bali', jumlah_pesanan: 0, total_omzet: 0 },

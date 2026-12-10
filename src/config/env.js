@@ -14,7 +14,7 @@ const envSchema = Joi.object({
   CHATBOT_ENABLED: Joi.boolean().default(true),
   GENAI_BASE_URL: Joi.string().trim().allow('').default(''),
   GENAI_API_KEY: Joi.string().trim().allow('').default(''),
-  GENAI_TIMEOUT_MS: Joi.number().integer().min(1000).max(25000).default(15000),
+  GENAI_TIMEOUT_MS: Joi.number().integer().min(1000).max(25000).default(20000),
 });
 
 export function parseEnv(rawEnv) {
