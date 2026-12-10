@@ -6,6 +6,23 @@
   const GUIDE_DONE_KEY = 'mp_api_guide_done_v1';
   const LAST_AUTH_VAR_KEY = 'mp_api_last_auth_v1';
 
+  const FIELD_ENUMS = {
+    payment_scheme: ['dp_50', 'full_payment'],
+    order_status: ['menunggu_dp', 'dalam_produksi', 'siap_kirim', 'selesai', 'dibatalkan'],
+    payment_type: ['dp', 'pelunasan', 'tambahan'],
+    method: ['transfer', 'tunai', 'qris', 'lainnya'],
+  };
+
+  const LONG_TEXT_FIELDS = new Set([
+    'message',
+    'description',
+    'address',
+    'shipping_address',
+    'note',
+    'admin_notes',
+    'customer_notes',
+  ]);
+
   const TUTORIAL_STEPS = [
     {
       shortTitle: 'Cek Koneksi',
@@ -56,7 +73,7 @@
         'Gunakan sidebar untuk mencari endpoint dan menyaring hak akses, lalu ubah parameter atau body sesuai kebutuhan fitur frontend.',
       bullets: [
         'Gunakan kotak pencarian dan tombol filter Public / Customer / Admin di sidebar kiri.',
-        'Tab Params sinkron dua arah dengan query string URL (?page=1&limit=10). Tab Body menyediakan tombol Format JSON.',
+        'Tab Params sinkron dua arah dengan query string URL (?page=1&limit=10). Tab Body default memakai Form Field (bisa diubah ke Raw JSON kapan saja).',
         'Panel Response di bawah menampilkan status HTTP, latency (ms), ukuran payload, headers, serta 15 riwayat request di tab History.',
       ],
       tip: 'Khusus endpoint Export Orders CSV, tombol Download CSV akan muncul otomatis di bar response.',
@@ -87,6 +104,8 @@
     searchQuery: '',
     reqTab: 'params',
     resTab: 'body',
+    bodyMode: 'form',
+    bodyData: null,
     codeLang: 'axios',
     variables: {},
     defaultVariables: {},
@@ -137,6 +156,9 @@
     reqBody: document.getElementById('req-body'),
     bodyError: document.getElementById('body-error'),
     formatBodyBtn: document.getElementById('format-body-btn'),
+    addBodyFieldBtn: document.getElementById('add-body-field-btn'),
+    bodyFormContainer: document.getElementById('body-form-container'),
+    bodyModeBtns: document.querySelectorAll('[data-body-mode]'),
     codeSnippet: document.getElementById('code-snippet'),
     copyCodeBtn: document.getElementById('copy-code-btn'),
     resStatus: document.getElementById('res-status'),
@@ -650,6 +672,396 @@
     return 'token';
   }
 
+  function syncBodyFromData() {
+    els.reqBody.value = state.bodyData ? JSON.stringify(state.bodyData, null, 2) : '';
+    els.bodyError.textContent = '';
+    renderCodeSnippet();
+  }
+
+  function createEmptyItemTemplate(sampleItem) {
+    if (!sampleItem || typeof sampleItem !== 'object' || Array.isArray(sampleItem)) {
+      return '';
+    }
+    const copy = {};
+    for (const [k, v] of Object.entries(sampleItem)) {
+      if (typeof v === 'number') {
+        copy[k] = k === 'quantity' ? 1 : 0;
+      } else if (typeof v === 'boolean') {
+        copy[k] = false;
+      } else {
+        copy[k] = '';
+      }
+    }
+    return copy;
+  }
+
+  function createScalarControl({ key, value, onChange, fieldId }) {
+    if (typeof value === 'boolean') {
+      const label = document.createElement('label');
+      label.className = 'body-checkbox-wrap';
+
+      const checkbox = document.createElement('input');
+      checkbox.id = fieldId;
+      checkbox.type = 'checkbox';
+      checkbox.checked = value;
+
+      const textSpan = document.createElement('span');
+      textSpan.textContent = value ? 'true' : 'false';
+
+      checkbox.addEventListener('change', () => {
+        textSpan.textContent = checkbox.checked ? 'true' : 'false';
+        onChange(checkbox.checked);
+      });
+
+      label.append(checkbox, textSpan);
+      return { control: label, typeLabel: 'boolean', isWide: false };
+    }
+
+    if (Array.isArray(FIELD_ENUMS[key])) {
+      const select = document.createElement('select');
+      select.id = fieldId;
+      select.className = 'select';
+      const options = [...FIELD_ENUMS[key]];
+      if (value && !options.includes(String(value))) {
+        options.unshift(String(value));
+      }
+      for (const optVal of options) {
+        const opt = document.createElement('option');
+        opt.value = optVal;
+        opt.textContent = optVal;
+        select.appendChild(opt);
+      }
+      select.value = String(value ?? options[0]);
+      select.addEventListener('change', () => onChange(select.value));
+      return { control: select, typeLabel: 'enum', isWide: false };
+    }
+
+    if (typeof value === 'number') {
+      const input = document.createElement('input');
+      input.id = fieldId;
+      input.type = 'number';
+      input.className = 'input';
+      input.value = String(value);
+      input.addEventListener('input', () => {
+        const rawNum = input.value.trim();
+        onChange(rawNum === '' ? 0 : Number(rawNum));
+      });
+      return { control: input, typeLabel: 'number', isWide: false };
+    }
+
+    if (LONG_TEXT_FIELDS.has(key)) {
+      const textarea = document.createElement('textarea');
+      textarea.id = fieldId;
+      textarea.className = 'input body-textarea';
+      textarea.value = value == null ? '' : String(value);
+      textarea.addEventListener('input', () => onChange(textarea.value));
+      return { control: textarea, typeLabel: 'text', isWide: true };
+    }
+
+    const input = document.createElement('input');
+    input.id = fieldId;
+    input.type = key === 'email' ? 'email' : 'text';
+    input.className = 'input';
+    input.value = value == null ? '' : String(value);
+    if (key === 'shipping_province') {
+      input.setAttribute('list', 'province-suggestions');
+    }
+    input.addEventListener('input', () => onChange(input.value));
+    return { control: input, typeLabel: 'string', isWide: false };
+  }
+
+  function renderFieldBlock({ key, value, onChange, prefix }) {
+    const fieldId = `body-field-${prefix}-${key}`;
+    const { control, typeLabel, isWide } = createScalarControl({
+      key,
+      value,
+      onChange,
+      fieldId,
+    });
+
+    const wrap = document.createElement('div');
+    wrap.className = `body-field${isWide ? ' body-field-wide' : ''}`;
+
+    const head = document.createElement('div');
+    head.className = 'body-field-head';
+
+    const label = document.createElement('label');
+    label.className = 'body-field-label';
+    label.htmlFor = fieldId;
+    label.textContent = key;
+
+    const tag = document.createElement('span');
+    tag.className = 'type-tag';
+    tag.textContent = typeLabel;
+
+    head.append(label, tag);
+    wrap.append(head, control);
+    return wrap;
+  }
+
+  function renderArrayFieldSection(key, items) {
+    const section = document.createElement('div');
+    section.className = 'body-array-section';
+
+    const header = document.createElement('div');
+    header.className = 'body-array-header';
+
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'body-field-head';
+    const titleLabel = document.createElement('span');
+    titleLabel.className = 'body-field-label';
+    titleLabel.textContent = `${key} (${items.length} item)`;
+    const tag = document.createElement('span');
+    tag.className = 'type-tag';
+    tag.textContent = 'array';
+    titleWrap.append(titleLabel, tag);
+
+    const addItemBtn = document.createElement('button');
+    addItemBtn.type = 'button';
+    addItemBtn.className = 'btn btn-small btn-secondary';
+    addItemBtn.textContent = '+ Tambah Item';
+    addItemBtn.addEventListener('click', () => {
+      items.push(createEmptyItemTemplate(items[0]));
+      syncBodyFromData();
+      renderBodyForm();
+    });
+
+    header.append(titleWrap, addItemBtn);
+    section.appendChild(header);
+
+    const cardsWrap = document.createElement('div');
+    cardsWrap.className = 'body-array-cards';
+
+    items.forEach((item, idx) => {
+      const card = document.createElement('div');
+      card.className = 'body-array-card';
+
+      const cardHead = document.createElement('div');
+      cardHead.className = 'body-array-card-head';
+
+      const itemTitle = document.createElement('span');
+      itemTitle.className = 'body-array-item-title';
+      itemTitle.textContent = `Item #${idx + 1}`;
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'btn btn-small btn-secondary';
+      removeBtn.textContent = 'Hapus';
+      removeBtn.addEventListener('click', () => {
+        items.splice(idx, 1);
+        syncBodyFromData();
+        renderBodyForm();
+      });
+
+      cardHead.append(itemTitle, removeBtn);
+      card.appendChild(cardHead);
+
+      if (item && typeof item === 'object' && !Array.isArray(item)) {
+        const innerGrid = document.createElement('div');
+        innerGrid.className = 'body-fields-grid';
+        for (const [subKey, subVal] of Object.entries(item)) {
+          innerGrid.appendChild(
+            renderFieldBlock({
+              key: subKey,
+              value: subVal,
+              prefix: `${key}-${idx}`,
+              onChange: (nextVal) => {
+                item[subKey] = nextVal;
+                syncBodyFromData();
+              },
+            })
+          );
+        }
+        card.appendChild(innerGrid);
+      } else {
+        card.appendChild(
+          renderFieldBlock({
+            key: `nilai_${idx + 1}`,
+            value: item,
+            prefix: `${key}-${idx}`,
+            onChange: (nextVal) => {
+              items[idx] = nextVal;
+              syncBodyFromData();
+            },
+          })
+        );
+      }
+
+      cardsWrap.appendChild(card);
+    });
+
+    section.appendChild(cardsWrap);
+    return section;
+  }
+
+  function renderBodyForm() {
+    els.bodyFormContainer.replaceChildren();
+    const method = els.reqMethod.value;
+    const raw = els.reqBody.value.trim();
+
+    if ((method === 'GET' || method === 'DELETE') && raw === '') {
+      state.bodyData = null;
+      els.addBodyFieldBtn.hidden = true;
+      const p = document.createElement('p');
+      p.className = 'empty-state';
+      p.textContent = 'Endpoint ini tidak memerlukan request body.';
+      els.bodyFormContainer.appendChild(p);
+      return;
+    }
+
+    let parsed;
+    if (raw === '') {
+      parsed = {};
+    } else {
+      try {
+        parsed = JSON.parse(raw);
+      } catch (_err) {
+        state.bodyData = null;
+        els.addBodyFieldBtn.hidden = true;
+        const p = document.createElement('p');
+        p.className = 'empty-state';
+        p.textContent = 'Format JSON belum valid. Beralih ke Raw JSON untuk memperbaikinya.';
+        els.bodyFormContainer.appendChild(p);
+        return;
+      }
+    }
+
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      state.bodyData = null;
+      els.addBodyFieldBtn.hidden = true;
+      const p = document.createElement('p');
+      p.className = 'empty-state';
+      p.textContent = 'Body bukan objek JSON. Gunakan mode Raw JSON untuk mengedit.';
+      els.bodyFormContainer.appendChild(p);
+      return;
+    }
+
+    state.bodyData = parsed;
+    els.addBodyFieldBtn.hidden = state.bodyMode !== 'form';
+
+    const keys = Object.keys(parsed);
+    if (keys.length === 0) {
+      const p = document.createElement('p');
+      p.className = 'empty-note';
+      p.textContent = 'Belum ada field di body. Klik "+ Tambah Field" untuk menambahkan.';
+      els.bodyFormContainer.appendChild(p);
+      return;
+    }
+
+    const grid = document.createElement('div');
+    grid.className = 'body-fields-grid';
+
+    for (const [key, val] of Object.entries(parsed)) {
+      if (Array.isArray(val)) {
+        grid.appendChild(renderArrayFieldSection(key, val));
+      } else if (val && typeof val === 'object') {
+        const p = document.createElement('p');
+        p.className = 'helper-text body-field-wide';
+        p.textContent = `Field objek bersarang "${key}" dapat diedit lewat mode Raw JSON.`;
+        grid.appendChild(p);
+      } else {
+        grid.appendChild(
+          renderFieldBlock({
+            key,
+            value: val,
+            prefix: 'root',
+            onChange: (nextVal) => {
+              state.bodyData[key] = nextVal;
+              syncBodyFromData();
+            },
+          })
+        );
+      }
+    }
+
+    els.bodyFormContainer.appendChild(grid);
+  }
+
+  function showAddBodyFieldRow() {
+    if (!state.bodyData || els.bodyFormContainer.querySelector('.add-field-row')) {
+      return;
+    }
+
+    const row = document.createElement('div');
+    row.className = 'add-field-row';
+
+    const keyInput = document.createElement('input');
+    keyInput.type = 'text';
+    keyInput.className = 'kv-input';
+    keyInput.placeholder = 'nama_field';
+
+    const typeSelect = document.createElement('select');
+    typeSelect.className = 'kv-input';
+    for (const t of ['string', 'number', 'boolean']) {
+      const opt = document.createElement('option');
+      opt.value = t;
+      opt.textContent = t;
+      typeSelect.appendChild(opt);
+    }
+
+    const valInput = document.createElement('input');
+    valInput.type = 'text';
+    valInput.className = 'kv-input';
+    valInput.placeholder = 'nilai awal';
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'btn btn-small btn-primary';
+    saveBtn.textContent = 'Tambah';
+    saveBtn.addEventListener('click', () => {
+      const key = keyInput.value.trim();
+      if (!key) {
+        showToast('Nama field wajib diisi');
+        return;
+      }
+      const chosenType = typeSelect.value;
+      if (chosenType === 'number') {
+        state.bodyData[key] = Number(valInput.value || 0);
+      } else if (chosenType === 'boolean') {
+        state.bodyData[key] = valInput.value.trim().toLowerCase() === 'true';
+      } else {
+        state.bodyData[key] = valInput.value;
+      }
+      syncBodyFromData();
+      renderBodyForm();
+    });
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'btn btn-small btn-secondary';
+    cancelBtn.textContent = 'Batal';
+    cancelBtn.addEventListener('click', () => row.remove());
+
+    row.append(keyInput, typeSelect, valInput, saveBtn, cancelBtn);
+    els.bodyFormContainer.prepend(row);
+    keyInput.focus();
+  }
+
+  function setBodyMode(mode) {
+    if (mode === 'form' && state.bodyMode === 'raw' && !validateBodyJson()) {
+      showToast('JSON tidak valid. Perbaiki dulu sebelum beralih ke Form Field.');
+      return;
+    }
+
+    state.bodyMode = mode;
+    els.bodyModeBtns.forEach((btn) => {
+      const active = btn.dataset.bodyMode === mode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+
+    const isForm = mode === 'form';
+    els.bodyFormContainer.hidden = !isForm;
+    els.reqBody.hidden = isForm;
+    els.formatBodyBtn.hidden = isForm;
+
+    if (isForm) {
+      renderBodyForm();
+    } else {
+      els.addBodyFieldBtn.hidden = true;
+    }
+  }
+
   function getResolvedHeaders() {
     const out = {};
     const sharedAuth = isSharedAuthEndpoint();
@@ -883,6 +1295,7 @@
         state.params = parseQueryToParams(item.rawUrl);
         renderKvTable(els.paramsTbody, state.params, els.paramsCount, syncUrlFromParams);
         renderKvTable(els.headersTbody, state.headers, els.headersCount, renderCodeSnippet);
+        renderBodyForm();
         updateResolvedPreview();
         renderCodeSnippet();
       });
@@ -909,6 +1322,7 @@
     renderKvTable(els.paramsTbody, state.params, els.paramsCount, syncUrlFromParams);
     renderKvTable(els.headersTbody, state.headers, els.headersCount, renderCodeSnippet);
     validateBodyJson();
+    renderBodyForm();
     updateResolvedPreview();
     renderCodeSnippet();
 
@@ -1337,6 +1751,7 @@
 
     els.reqMethod.addEventListener('change', () => {
       validateBodyJson();
+      renderBodyForm();
       renderCodeSnippet();
     });
 
@@ -1346,6 +1761,12 @@
       updateResolvedPreview();
       renderCodeSnippet();
     });
+
+    els.bodyModeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => setBodyMode(btn.dataset.bodyMode));
+    });
+
+    els.addBodyFieldBtn.addEventListener('click', showAddBodyFieldRow);
 
     els.reqBody.addEventListener('input', () => {
       validateBodyJson();
@@ -1360,6 +1781,7 @@
       try {
         els.reqBody.value = JSON.stringify(JSON.parse(raw), null, 2);
         els.bodyError.textContent = '';
+        renderBodyForm();
         renderCodeSnippet();
       } catch (err) {
         els.bodyError.textContent = `JSON tidak valid: ${err.message}`;

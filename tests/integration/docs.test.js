@@ -19,6 +19,8 @@ describe('API Explorer Dashboard (/ & /docs)', () => {
       expect(res.text).toContain('id="guide-banner"');
       expect(res.text).toContain('id="tutorial-modal"');
       expect(res.text).toContain('id="open-guide-btn"');
+      expect(res.text).toContain('id="body-form-container"');
+      expect(res.text).toContain('data-body-mode="form"');
       expect(res.text).toContain('/docs/styles.css');
       expect(res.text).toContain('/docs/app.js');
       expect(res.text).not.toMatch(/<script(?![^>]*\bsrc=)/i);

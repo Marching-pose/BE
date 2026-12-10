@@ -306,20 +306,44 @@
 
             <div id="req-panel-body" class="tab-panel" role="tabpanel" hidden>
               <div class="kv-toolbar">
-                <span id="body-helper" class="helper-text">Raw JSON UTF-8</span>
+                <div class="subtabs" role="tablist" aria-label="Mode editor body">
+                  <button
+                    class="chip is-active"
+                    type="button"
+                    role="tab"
+                    aria-selected="true"
+                    data-body-mode="form"
+                  >
+                    Form Field
+                  </button>
+                  <button
+                    class="chip"
+                    type="button"
+                    role="tab"
+                    aria-selected="false"
+                    data-body-mode="raw"
+                  >
+                    Raw JSON
+                  </button>
+                </div>
                 <div class="toolbar-actions">
                   <span id="body-error" class="inline-error" role="alert"></span>
-                  <button id="format-body-btn" class="btn btn-small btn-secondary" type="button">
+                  <button id="add-body-field-btn" class="btn btn-small btn-secondary" type="button">
+                    + Tambah Field
+                  </button>
+                  <button id="format-body-btn" class="btn btn-small btn-secondary" type="button" hidden>
                     Format JSON
                   </button>
                 </div>
               </div>
+              <div id="body-form-container" class="body-form-container"></div>
               <label class="sr-only" for="req-body">JSON Request Body</label>
               <textarea
                 id="req-body"
                 class="code-editor"
                 spellcheck="false"
                 placeholder='{"key": "value"}'
+                hidden
               ></textarea>
             </div>
 
@@ -539,6 +563,21 @@
         </div>
       </div>
     </div>
+
+    <datalist id="province-suggestions">
+      <option value="D.I. Yogyakarta"></option>
+      <option value="Jawa Tengah"></option>
+      <option value="Jawa Timur"></option>
+      <option value="Jawa Barat"></option>
+      <option value="DKI Jakarta"></option>
+      <option value="Banten"></option>
+      <option value="Sumatera Utara"></option>
+      <option value="Kalimantan Timur"></option>
+      <option value="Sulawesi Selatan"></option>
+      <option value="Bali"></option>
+      <option value="Maluku"></option>
+      <option value="Papua"></option>
+    </datalist>
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   </body>
