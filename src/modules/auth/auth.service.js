@@ -4,12 +4,18 @@ import { env } from '../../config/env.js';
 import { query } from '../../db/pool.js';
 import { AppError } from '../../utils/AppError.js';
 
-const PROFILE_NULLABLE_FIELDS = new Set(['institution_name', 'address', 'avatar_url']);
+const PROFILE_NULLABLE_FIELDS = new Set([
+  'institution_name',
+  'address',
+  'province',
+  'avatar_url',
+]);
 const PROFILE_UPDATABLE_FIELDS = [
   'name',
   'institution_name',
   'phone_wa',
   'address',
+  'province',
   'avatar_url',
 ];
 
@@ -25,6 +31,7 @@ export function toPublicUser(row) {
     phone_wa: row.phone_wa,
     institution_name: row.institution_name ?? null,
     address: row.address ?? null,
+    province: row.province ?? null,
     role: row.role,
     avatar_url: row.avatar_url ?? null,
   };
@@ -77,9 +84,9 @@ export async function register(input) {
 
   try {
     const { rows } = await query(
-      `INSERT INTO users (name, email, password_hash, phone_wa, institution_name, address, role)
-       VALUES ($1, $2, $3, $4, $5, $6, 'customer')
-       RETURNING id, name, email, phone_wa, institution_name, address, role, avatar_url`,
+      `INSERT INTO users (name, email, password_hash, phone_wa, institution_name, address, province, role)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'customer')
+       RETURNING id, name, email, phone_wa, institution_name, address, province, role, avatar_url`,
       [
         input.name,
         email,
@@ -87,6 +94,7 @@ export async function register(input) {
         input.phone_wa,
         normalizeOptionalText(input.institution_name) ?? null,
         normalizeOptionalText(input.address) ?? null,
+        normalizeOptionalText(input.province) ?? null,
       ]
     );
 
@@ -108,7 +116,7 @@ export async function login({ email, password }) {
   const normalizedEmail = email.trim().toLowerCase();
 
   const { rows } = await query(
-    `SELECT id, name, email, password_hash, phone_wa, institution_name, address, role, avatar_url, is_active
+    `SELECT id, name, email, password_hash, phone_wa, institution_name, address, province, role, avatar_url, is_active
      FROM users
      WHERE lower(email) = $1`,
     [normalizedEmail]
@@ -158,8 +166,24 @@ export async function updateProfile(userId, input) {
     `UPDATE users
      SET ${sets.join(', ')}
      WHERE id = $${params.length}
-     RETURNING id, name, email, phone_wa, institution_name, address, role, avatar_url`,
+     RETURNING id, name, email, phone_wa, institution_name, address, province, role, avatar_url`,
     params
+  );
+
+  if (rows.length === 0) {
+    throw new AppError(404, 'NOT_FOUND', 'Pengguna tidak ditemukan');
+  }
+
+  return { user: toPublicUser(rows[0]) };
+}
+
+export async function updateMyAvatar(userId, avatarUrl) {
+  const { rows } = await query(
+    `UPDATE users
+     SET avatar_url = $1
+     WHERE id = $2
+     RETURNING id, name, email, phone_wa, institution_name, address, province, role, avatar_url`,
+    [avatarUrl, userId]
   );
 
   if (rows.length === 0) {

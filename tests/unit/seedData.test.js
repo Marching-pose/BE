@@ -3,6 +3,7 @@ import {
   SEED_CATEGORIES,
   SEED_CUSTOMERS,
   SEED_PRODUCTS,
+  SEED_TESTIMONIALS,
   generateSyntheticOrders,
   shouldBlockProductionSeed,
   validateSeedAdminEnv,
@@ -35,12 +36,19 @@ describe('seed guards and static fixtures', () => {
     });
   });
 
-  it('provides placeholder categories, products (including negotiable), and @example.test customers', () => {
+  it('provides categories, products with image_url (including negotiable), testimonials, and @example.test customers with province', () => {
     expect(SEED_CATEGORIES).toHaveLength(3);
     expect(SEED_PRODUCTS).toHaveLength(13);
+    expect(SEED_PRODUCTS.every((p) => typeof p.image_url === 'string' && p.image_url.length > 0)).toBe(
+      true
+    );
     expect(SEED_PRODUCTS.some((p) => p.base_price === null)).toBe(true);
     expect(SEED_CUSTOMERS).toHaveLength(18);
-    expect(SEED_CUSTOMERS.every((c) => c.email.endsWith('@example.test'))).toBe(true);
+    expect(SEED_CUSTOMERS.every((c) => c.email.endsWith('@example.test') && Boolean(c.province))).toBe(
+      true
+    );
+    expect(SEED_TESTIMONIALS).toHaveLength(6);
+    expect(SEED_TESTIMONIALS.every((t) => t.rating === 5 && Boolean(t.image_url))).toBe(true);
   });
 });
 

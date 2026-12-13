@@ -25,11 +25,14 @@ export function normalizeWhatsAppNumber(raw) {
 
 export function buildOrderMessage({ order, items, customer }) {
   const orderIdLine = order.order_code || '(dibuat setelah pesanan disimpan)';
-  const customerLabel = customer?.name
-    ? customer.institution_name
-      ? `${customer.name} (${customer.institution_name})`
-      : customer.name
-    : order.recipient_name;
+  const customerName = customer?.name || order.recipient_name || '';
+  const institutionName = String(
+    order.institution_name || customer?.institution_name || ''
+  ).trim();
+  const customerLabel =
+    customerName && institutionName
+      ? `${customerName} (${institutionName})`
+      : institutionName || customerName;
   const addressLine = order.shipping_province
     ? `${order.shipping_address}, ${order.shipping_province}`
     : order.shipping_address;
@@ -50,7 +53,7 @@ export function buildOrderMessage({ order, items, customer }) {
     'Halo Marching Pose, saya ingin konfirmasi pesanan berikut:',
     '',
     `*Order ID:* ${orderIdLine}`,
-    `*Pemesan:* ${customerLabel}`,
+    `*Pemesan / Instansi:* ${customerLabel}`,
     `*Penerima:* ${order.recipient_name} - ${order.recipient_phone}`,
     `*Alamat Kirim:* ${addressLine}`,
     '',

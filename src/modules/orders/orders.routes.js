@@ -5,6 +5,7 @@ import { validate } from '../../middlewares/validate.js';
 import {
   createOrder,
   getMyOrderDetail,
+  getMyOrdersSummary,
   listMyOrders,
   recordWaRedirect,
   repeatMyOrder,
@@ -21,6 +22,7 @@ router.use(authenticate, requireRole('customer'));
 
 router.post('/', validate(createOrderSchema), createOrder);
 router.get('/', validate(listCustomerOrdersQuerySchema, 'query'), listMyOrders);
+router.get('/summary', getMyOrdersSummary);
 router.get('/:id', validate(orderIdParamSchema, 'params'), getMyOrderDetail);
 router.post('/:id/wa-redirect', validate(orderIdParamSchema, 'params'), recordWaRedirect);
 router.post('/:id/repeat', validate(orderIdParamSchema, 'params'), repeatMyOrder);

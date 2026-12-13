@@ -51,7 +51,7 @@ export const SEED_PRODUCTS = [
     base_price: 1500000,
     default_material: 'Stainless steel',
     default_size_info: '14 inch',
-    image_url: null,
+    image_url: 'https://images.unsplash.com/photo-1519892300165-cb5542fb47c7?auto=format&fit=crop&w=800&q=80',
     is_available: true,
   },
   {
@@ -61,7 +61,7 @@ export const SEED_PRODUCTS = [
     base_price: 2400000,
     default_material: 'Kayu lapis & alumunium rim',
     default_size_info: '24 inch',
-    image_url: null,
+    image_url: 'https://images.unsplash.com/photo-1543443258-92b04ad5ec6b?auto=format&fit=crop&w=800&q=80',
     is_available: true,
   },
   {
@@ -71,7 +71,7 @@ export const SEED_PRODUCTS = [
     base_price: 3800000,
     default_material: 'Fiberglass & steel rim',
     default_size_info: '8-10-12-13 inch',
-    image_url: null,
+    image_url: 'https://images.unsplash.com/photo-1461784121038-f088ca1e7714?auto=format&fit=crop&w=800&q=80',
     is_available: true,
   },
   {
@@ -81,7 +81,7 @@ export const SEED_PRODUCTS = [
     base_price: 1250000,
     default_material: 'Brass alloy',
     default_size_info: '16 inch',
-    image_url: null,
+    image_url: 'https://images.unsplash.com/photo-1524230659092-07f99a75c013?auto=format&fit=crop&w=800&q=80',
     is_available: true,
   },
   {
@@ -91,7 +91,7 @@ export const SEED_PRODUCTS = [
     base_price: 950000,
     default_material: 'Aluminium alloy',
     default_size_info: '27 bilah nada',
-    image_url: null,
+    image_url: 'https://images.unsplash.com/photo-1511192336575-5a79af67a629?auto=format&fit=crop&w=800&q=80',
     is_available: true,
   },
   {
@@ -101,7 +101,7 @@ export const SEED_PRODUCTS = [
     base_price: 350000,
     default_material: 'ABS food grade',
     default_size_info: '32 tuts',
-    image_url: null,
+    image_url: 'https://images.unsplash.com/photo-1520523839897-bd0b52f945a0?auto=format&fit=crop&w=800&q=80',
     is_available: true,
   },
   {
@@ -111,7 +111,7 @@ export const SEED_PRODUCTS = [
     base_price: 420000,
     default_material: 'American drill & bordir komputer',
     default_size_info: 'S / M / L / XL',
-    image_url: null,
+    image_url: 'https://images.unsplash.com/photo-1514320291840-2e0a9bf2a9ae?auto=format&fit=crop&w=800&q=80',
     is_available: true,
   },
   {
@@ -121,7 +121,7 @@ export const SEED_PRODUCTS = [
     base_price: null,
     default_material: 'Satin bridal & payet',
     default_size_info: 'Custom ukuran badan',
-    image_url: null,
+    image_url: 'https://images.unsplash.com/photo-1507838153414-b4b713384a76?auto=format&fit=crop&w=800&q=80',
     is_available: true,
   },
   {
@@ -131,7 +131,7 @@ export const SEED_PRODUCTS = [
     base_price: 165000,
     default_material: 'Fiber lapis kain beludru',
     default_size_info: 'All size (adjustable)',
-    image_url: null,
+    image_url: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=800&q=80',
     is_available: true,
   },
   {
@@ -141,7 +141,7 @@ export const SEED_PRODUCTS = [
     base_price: 185000,
     default_material: 'Kulit sintetis & sol karet',
     default_size_info: '36 - 44',
-    image_url: null,
+    image_url: 'https://images.unsplash.com/photo-1460353581641-37baddab0fa2?auto=format&fit=crop&w=800&q=80',
     is_available: true,
   },
   {
@@ -151,7 +151,7 @@ export const SEED_PRODUCTS = [
     base_price: 65000,
     default_material: 'Kayu maple',
     default_size_info: '5B standar',
-    image_url: null,
+    image_url: 'https://images.unsplash.com/photo-1571327073757-71d13c24de30?auto=format&fit=crop&w=800&q=80',
     is_available: true,
   },
   {
@@ -161,7 +161,7 @@ export const SEED_PRODUCTS = [
     base_price: 480000,
     default_material: 'Aluminium & busa EVA',
     default_size_info: 'Adjustable SD/SMP/SMA',
-    image_url: null,
+    image_url: 'https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?auto=format&fit=crop&w=800&q=80',
     is_available: true,
   },
   {
@@ -171,7 +171,7 @@ export const SEED_PRODUCTS = [
     base_price: 140000,
     default_material: 'Mylar coated',
     default_size_info: '14 inch',
-    image_url: null,
+    image_url: 'https://images.unsplash.com/photo-1588032786045-59cefda005c0?auto=format&fit=crop&w=800&q=80',
     is_available: true,
   },
 ];
@@ -197,8 +197,78 @@ export const SEED_CUSTOMERS = Array.from({ length: 18 }, (_, index) => {
     email: `pelanggan${num}@example.test`,
     phone_wa: `0812000001${num}`,
     address: `Jl. Pendidikan Contoh No. ${index + 10}, ${province}`,
+    province,
   };
 });
+
+export const SEED_TESTIMONIALS = [
+  {
+    author_name: 'Ibu Sri Wahyuni, S.Pd.AUD',
+    author_role: 'Kepala Sekolah & Pembina TK ABA Karanganyar',
+    institution_name: 'TK ABA Karanganyar',
+    rating: 5,
+    content:
+      'Kostum mayoret dan seragam pasukan sangat pas untuk anak-anak, warnanya cerah dan mencolok di jalanan pawai. Alat drumband ringan dan nyaman dipakai anak TK saat parade keliling. Terima kasih Ibu Nur Herwiyanti!',
+    image_url: '/testimonials/testi-aba-karanganyar.jpg',
+    event_date: 'Agustus 2024',
+    is_published: true,
+  },
+  {
+    author_name: 'Drs. Prasetyo Wibowo, M.Pd',
+    author_role: 'Penanggung Jawab Kontingen Marching Band',
+    institution_name: 'Kejuaraan Drumband Tingkat Pelajar DIY',
+    rating: 5,
+    content:
+      'Kualitas suara snare drum, bass, dan bell lyra sangat jernih dan harmonis di arena GOR kejuaraan. SPK resmi, kuitansi BOS, dan pengiriman armada tepat waktu tanpa kendala. Sangat terpercaya dan profesional!',
+    image_url: '/testimonials/testi-kejuaraan-arena.jpg',
+    event_date: 'September 2024',
+    is_published: true,
+  },
+  {
+    author_name: 'Bunda Dian & Ananda Kirana',
+    author_role: 'Konsumen Langsung & Mayoret Cilik',
+    institution_name: 'Pelanggan Setia Workshop Marching Pose Jogja',
+    rating: 5,
+    content:
+      'Pelayanan di workshop ramah sekali! Fitting tongkat baton mayoret dan kostum dibantu langsung sampai pas dan nyaman. Anak saya jadi makin percaya diri saat tampil lomba. Sukses terus untuk Marching Pose Jogja!',
+    image_url: '/testimonials/testi-marchingpose-konsumen.jpg',
+    event_date: 'Oktober 2024',
+    is_published: true,
+  },
+  {
+    author_name: 'Ibu Ratna Sari, S.Pd',
+    author_role: 'Pembina Ekstrakurikuler & Koordinator Parade',
+    institution_name: 'Kontingen Parade FYBI (Federasi Youth Band Indonesia)',
+    rating: 5,
+    content:
+      'Seragam merah hitam beraksen emas dan topi shako bulu kuning terlihat sangat gagah di jalanan parade. Jahitan rapi, ukuran pas untuk seluruh pasukan dan mayoret, benar-benar memukau penonton!',
+    image_url: '/testimonials/testi-parade-fybi.jpg',
+    event_date: 'November 2024',
+    is_published: true,
+  },
+  {
+    author_name: 'Bpk. Ahmad Fauzi',
+    author_role: 'Pelatih & Official Kontingen Cilik',
+    institution_name: 'Kontingen Drumband Cilik Kejuaraan KORMI / IDCA',
+    rating: 5,
+    content:
+      'Setelan seragam biru putih dan instrumen drumband anak sangat ringan, ergonomis, dan suaranya mantap di arena GOR. Anak-anak tampil percaya diri dan kompak dari awal sampai akhir!',
+    image_url: '/testimonials/testi-arena-biru.jpg',
+    event_date: 'Desember 2024',
+    is_published: true,
+  },
+  {
+    author_name: 'Ibu Nurul Hidayah, S.Pd.AUD',
+    author_role: 'Kepala Sekolah TK Annur',
+    institution_name: 'Kontingen TK Annur Yogyakarta',
+    rating: 5,
+    content:
+      'Mulai dari kostum pasukan hijau-oranye, mayoret putih-merah, sampai kostum penari adat semuanya lengkap dan nyaman dipakai anak TK. Pelayanan Ibu Nur sangat sabar dan membantu!',
+    image_url: '/testimonials/testi-tk-annur.jpg',
+    event_date: 'Januari 2025',
+    is_published: true,
+  },
+];
 
 export const SEED_CHATBOT_LOGS = [
   {

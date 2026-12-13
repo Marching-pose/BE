@@ -63,6 +63,7 @@ export const createOrderSchema = Joi.object({
     'string.empty': 'Alamat pengiriman wajib diisi',
   }),
   shipping_province: Joi.string().trim().max(100).allow('', null).optional(),
+  institution_name: Joi.string().trim().max(150).allow('', null).optional(),
   payment_scheme: Joi.string().valid('dp_50', 'full_payment').required().messages({
     'any.only': 'Skema pembayaran harus dp_50 atau full_payment',
     'any.required': 'Skema pembayaran wajib dipilih',
@@ -151,6 +152,7 @@ export const adminCreateOrderSchema = Joi.object({
     }),
   shipping_address: Joi.string().trim().min(10).max(500).allow('', null).optional(),
   shipping_province: Joi.string().trim().max(100).allow('', null).optional(),
+  institution_name: Joi.string().trim().max(150).allow('', null).optional(),
   payment_scheme: Joi.string().valid('dp_50', 'full_payment').required().messages({
     'any.only': 'Skema pembayaran harus dp_50 atau full_payment',
     'any.required': 'Skema pembayaran wajib dipilih',

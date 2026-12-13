@@ -217,6 +217,16 @@ export async function updateProduct(id, input) {
   return getProductById(id);
 }
 
+export async function updateProductImage(id, imageUrl) {
+  const existing = await query('SELECT id FROM products WHERE id = $1', [id]);
+  if (existing.rows.length === 0) {
+    throw new AppError(404, 'NOT_FOUND', 'Produk tidak ditemukan');
+  }
+
+  await query('UPDATE products SET image_url = $1 WHERE id = $2', [imageUrl, id]);
+  return getProductById(id);
+}
+
 export async function deleteProduct(id) {
   const existing = await query('SELECT id FROM products WHERE id = $1', [id]);
   if (existing.rows.length === 0) {

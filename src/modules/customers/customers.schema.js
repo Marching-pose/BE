@@ -54,6 +54,7 @@ export const createCustomerSchema = Joi.object({
   }),
   institution_name: Joi.string().trim().max(150).allow('', null).optional(),
   address: Joi.string().trim().max(500).allow('', null).optional(),
+  province: Joi.string().trim().max(100).allow('', null).optional(),
   password: passwordSchema.allow('', null).optional(),
 });
 
@@ -76,6 +77,7 @@ export const updateCustomerSchema = Joi.object({
   phone_wa: phoneSchema.optional(),
   institution_name: Joi.string().trim().max(150).allow('', null).optional(),
   address: Joi.string().trim().max(500).allow('', null).optional(),
+  province: Joi.string().trim().max(100).allow('', null).optional(),
   is_active: Joi.boolean().optional(),
 })
   .min(1)

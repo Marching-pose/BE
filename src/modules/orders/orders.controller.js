@@ -30,6 +30,15 @@ export const listMyOrders = asyncHandler(async (req, res) => {
   });
 });
 
+export const getMyOrdersSummary = asyncHandler(async (req, res) => {
+  const data = await ordersService.getCustomerOrdersSummary(req.user.id);
+  return sendSuccess(res, {
+    status: 200,
+    message: 'Berhasil',
+    data,
+  });
+});
+
 export const getMyOrderDetail = asyncHandler(async (req, res) => {
   const data = await ordersService.getCustomerOrderDetail(req.user.id, req.params.id);
   return sendSuccess(res, {

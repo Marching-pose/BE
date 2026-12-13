@@ -14,13 +14,14 @@ const SORT_CLAUSE = {
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const DIGITS = '23456789';
 const PASSWORD_CHARS = LETTERS + DIGITS;
-const CUSTOMER_NULLABLE_FIELDS = new Set(['institution_name', 'address']);
+const CUSTOMER_NULLABLE_FIELDS = new Set(['institution_name', 'address', 'province']);
 const CUSTOMER_UPDATABLE_FIELDS = [
   'name',
   'institution_name',
   'email',
   'phone_wa',
   'address',
+  'province',
   'is_active',
 ];
 
@@ -91,6 +92,7 @@ export async function listCustomers({ q, is_active, sort, page, limit }) {
        u.email,
        u.phone_wa,
        u.address,
+       u.province,
        u.is_active,
        u.created_at,
        COUNT(o.id) AS orders_count,
@@ -127,9 +129,9 @@ export async function createCustomer(input) {
 
   try {
     const { rows } = await query(
-      `INSERT INTO users (name, email, password_hash, phone_wa, institution_name, address, role)
-       VALUES ($1, $2, $3, $4, $5, $6, 'customer')
-       RETURNING id, name, institution_name, email, phone_wa, address, avatar_url, role, is_active, created_at`,
+      `INSERT INTO users (name, email, password_hash, phone_wa, institution_name, address, province, role)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'customer')
+       RETURNING id, name, institution_name, email, phone_wa, address, province, avatar_url, role, is_active, created_at`,
       [
         input.name,
         email,
@@ -137,6 +139,7 @@ export async function createCustomer(input) {
         input.phone_wa,
         normalizeOptionalText(input.institution_name) ?? null,
         normalizeOptionalText(input.address) ?? null,
+        normalizeOptionalText(input.province) ?? null,
       ]
     );
 
@@ -162,6 +165,7 @@ export async function getCustomerById(id) {
        u.email,
        u.phone_wa,
        u.address,
+       u.province,
        u.avatar_url,
        u.is_active,
        u.created_at,
@@ -221,7 +225,7 @@ export async function updateCustomer(id, input) {
       `UPDATE users
        SET ${sets.join(', ')}
        WHERE id = $${params.length} AND role = 'customer'
-       RETURNING id, name, institution_name, email, phone_wa, address, avatar_url, role, is_active, created_at, updated_at`,
+       RETURNING id, name, institution_name, email, phone_wa, address, province, avatar_url, role, is_active, created_at, updated_at`,
       params
     );
     return rows[0];

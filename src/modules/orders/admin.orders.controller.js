@@ -40,7 +40,7 @@ export const updateAdminOrder = asyncHandler(async (req, res) => {
 });
 
 export const updateAdminOrderStatus = asyncHandler(async (req, res) => {
-  const data = await adminOrdersService.updateAdminOrderStatus(req.params.id, req.body);
+  const data = await adminOrdersService.updateAdminOrderStatus(req.params.id, req.body, req.user);
   return sendSuccess(res, {
     status: 200,
     message: 'Status pesanan berhasil diperbarui',
@@ -49,7 +49,7 @@ export const updateAdminOrderStatus = asyncHandler(async (req, res) => {
 });
 
 export const repeatAdminOrder = asyncHandler(async (req, res) => {
-  const data = await adminOrdersService.repeatAdminOrder(req.params.id);
+  const data = await adminOrdersService.repeatAdminOrder(req.params.id, req.user);
   return sendSuccess(res, {
     status: 201,
     message: 'Pesanan berhasil diulang',

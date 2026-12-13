@@ -12,7 +12,9 @@
     { "key": "order_id", "value": "1" },
     { "key": "customer_id", "value": "1" },
     { "key": "category_id", "value": "1" },
-    { "key": "payment_id", "value": "1" }
+    { "key": "payment_id", "value": "1" },
+    { "key": "notification_id", "value": "1" },
+    { "key": "testimonial_id", "value": "1" }
   ],
   "item": [
     {
@@ -42,7 +44,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Budi Santoso\",\n  \"email\": \"budi@example.test\",\n  \"password\": \"Password123\",\n  \"phone_wa\": \"081234567890\",\n  \"institution_name\": \"SMAN 1 Semarang\",\n  \"address\": \"Jl. Pandanaran No. 1, Semarang\"\n}"
+              "raw": "{\n  \"name\": \"Budi Santoso\",\n  \"email\": \"budi@example.test\",\n  \"password\": \"Password123\",\n  \"phone_wa\": \"081234567890\",\n  \"institution_name\": \"SMAN 1 Semarang\",\n  \"address\": \"Jl. Pandanaran No. 1, Semarang\",\n  \"province\": \"Jawa Tengah\"\n}"
             },
             "url": "{{base_url}}/auth/register"
           }
@@ -77,9 +79,24 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Budi Santoso\",\n  \"address\": \"Jl. Pemuda No. 5, Semarang\"\n}"
+              "raw": "{\n  \"name\": \"Budi Santoso\",\n  \"address\": \"Jl. Pemuda No. 5, Semarang\",\n  \"province\": \"Jawa Tengah\",\n  \"avatar_url\": \"https://images.unsplash.com/photo-1519892300165-cb5542fb47c7?auto=format&fit=crop&w=400&q=80\"\n}"
             },
             "url": "{{base_url}}/auth/me"
+          }
+        },
+        {
+          "name": "Upload Profile Avatar",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"avatar_url\": \"https://images.unsplash.com/photo-1519892300165-cb5542fb47c7?auto=format&fit=crop&w=400&q=80\"\n}"
+            },
+            "url": "{{base_url}}/auth/me/avatar"
           }
         },
         {
@@ -137,7 +154,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"recipient_name\": \"Budi Santoso\",\n  \"recipient_phone\": \"081234567890\",\n  \"shipping_address\": \"Jl. Pandanaran No. 1, Semarang\",\n  \"shipping_province\": \"Jawa Tengah\",\n  \"payment_scheme\": \"dp_50\",\n  \"items\": [\n    { \"product_id\": 1, \"quantity\": 5, \"customer_notes\": \"Warna hitam\" }\n  ]\n}"
+              "raw": "{\n  \"recipient_name\": \"Budi Santoso\",\n  \"institution_name\": \"SMAN 1 Semarang\",\n  \"recipient_phone\": \"081234567890\",\n  \"shipping_address\": \"Jl. Pandanaran No. 1, Semarang\",\n  \"shipping_province\": \"Jawa Tengah\",\n  \"payment_scheme\": \"dp_50\",\n  \"items\": [\n    { \"product_id\": 1, \"quantity\": 5, \"customer_notes\": \"Warna hitam\" }\n  ]\n}"
             },
             "url": "{{base_url}}/whatsapp/preview"
           }
@@ -152,7 +169,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"recipient_name\": \"Budi Santoso\",\n  \"recipient_phone\": \"081234567890\",\n  \"shipping_address\": \"Jl. Pandanaran No. 1, Semarang\",\n  \"shipping_province\": \"Jawa Tengah\",\n  \"payment_scheme\": \"dp_50\",\n  \"items\": [\n    { \"product_id\": 1, \"quantity\": 5, \"customer_notes\": \"Warna hitam\" }\n  ]\n}"
+              "raw": "{\n  \"recipient_name\": \"Budi Santoso\",\n  \"institution_name\": \"SMAN 1 Semarang\",\n  \"recipient_phone\": \"081234567890\",\n  \"shipping_address\": \"Jl. Pandanaran No. 1, Semarang\",\n  \"shipping_province\": \"Jawa Tengah\",\n  \"payment_scheme\": \"dp_50\",\n  \"items\": [\n    { \"product_id\": 1, \"quantity\": 5, \"customer_notes\": \"Warna hitam\" }\n  ]\n}"
             },
             "url": "{{base_url}}/orders"
           }
@@ -163,6 +180,14 @@
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
             "url": "{{base_url}}/orders?page=1&limit=10"
+          }
+        },
+        {
+          "name": "Get My Orders Summary",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{base_url}}/orders/summary"
           }
         },
         {
@@ -314,11 +339,72 @@
           }
         },
         {
+          "name": "Upload Product Image",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"image_url\": \"https://images.unsplash.com/photo-1519892300165-cb5542fb47c7?auto=format&fit=crop&w=800&q=80\"\n}"
+            },
+            "url": "{{base_url}}/admin/products/{{product_id}}/image"
+          }
+        },
+        {
           "name": "Delete Product",
           "request": {
             "method": "DELETE",
             "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
             "url": "{{base_url}}/admin/products/{{product_id}}"
+          }
+        },
+        {
+          "name": "List Admin Testimonials",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/testimonials?page=1&limit=10"
+          }
+        },
+        {
+          "name": "Create Testimonial",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"author_name\": \"Ibu Sri Wahyuni\",\n  \"author_role\": \"Kepala Sekolah\",\n  \"institution_name\": \"TK ABA Karanganyar\",\n  \"rating\": 5,\n  \"content\": \"Kostum mayoret dan seragam sangat pas untuk anak-anak!\",\n  \"image_url\": \"/testimonials/testi-aba-karanganyar.jpg\",\n  \"event_date\": \"Agustus 2024\",\n  \"is_published\": true\n}"
+            },
+            "url": "{{base_url}}/admin/testimonials"
+          }
+        },
+        {
+          "name": "Update Testimonial",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": 5,\n  \"is_published\": true\n}"
+            },
+            "url": "{{base_url}}/admin/testimonials/{{testimonial_id}}"
+          }
+        },
+        {
+          "name": "Delete Testimonial",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/testimonials/{{testimonial_id}}"
           }
         }
       ]
@@ -367,7 +453,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"final_total\": 5600000,\n  \"admin_notes\": \"Diskon kesepakatan\"\n}"
+              "raw": "{\n  \"final_total\": 5600000,\n  \"admin_notes\": \"Diskon kesepakatan dan penyesuaian material\",\n  \"items\": [\n    {\n      \"product_id\": 1,\n      \"quantity\": 4,\n      \"unit_price\": 1400000,\n      \"material_spec\": \"Stainless steel tebal\",\n      \"size_spec\": \"14 inch\",\n      \"customer_notes\": \"Warna hitam & emas\"\n    }\n  ]\n}"
             },
             "url": "{{base_url}}/admin/orders/{{order_id}}"
           }
@@ -474,6 +560,30 @@
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
             "url": "{{base_url}}/admin/dashboard"
+          }
+        },
+        {
+          "name": "List Admin Notifications",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/notifications?page=1&limit=20&unread_only=false"
+          }
+        },
+        {
+          "name": "Mark Notification Read",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/notifications/{{notification_id}}/read"
+          }
+        },
+        {
+          "name": "Mark All Notifications Read",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/notifications/read-all"
           }
         },
         {

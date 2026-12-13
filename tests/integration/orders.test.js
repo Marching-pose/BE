@@ -136,7 +136,9 @@ describe('WhatsApp Preview & Customer Orders API', () => {
               subtotal_snapshot: 12000000,
             },
           ],
-        });
+        })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [] });
 
       mockQuery
         .mockResolvedValueOnce({ rows: [customerRow] })
@@ -185,7 +187,9 @@ describe('WhatsApp Preview & Customer Orders API', () => {
             },
           ],
         })
-        .mockResolvedValueOnce({ rows: [{ id: 32 }] });
+        .mockResolvedValueOnce({ rows: [{ id: 32 }] })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [] });
 
       mockQuery
         .mockResolvedValueOnce({ rows: [customerRow] })
@@ -293,14 +297,21 @@ describe('WhatsApp Preview & Customer Orders API', () => {
     });
   });
 
-  describe('Customer order history, detail, wa-redirect, and repeat', () => {
-    it('GET /api/v1/orders returns customer orders with items_count and meta', async () => {
+  describe('Customer order history, summary, detail, wa-redirect, and repeat', () => {
+    it('GET /api/v1/orders returns customer orders with items_count, items summary, and meta', async () => {
       const token = signToken(5, 'customer');
       mockQuery
         .mockResolvedValueOnce({ rows: [customerRow] })
         .mockResolvedValueOnce({ rows: [{ total: 1 }] })
         .mockResolvedValueOnce({
-          rows: [{ id: 12, order_code: 'MP-261210-K7QX', items_count: 2 }],
+          rows: [
+            {
+              id: 12,
+              order_code: 'MP-261210-K7QX',
+              items_count: 2,
+              items: [{ id: 31, product_name_snapshot: 'Snare Drum 14"', quantity: 10 }],
+            },
+          ],
         });
 
       const res = await request(app)
@@ -309,16 +320,70 @@ describe('WhatsApp Preview & Customer Orders API', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.data[0].items_count).toBe(2);
+      expect(res.body.data[0].items).toHaveLength(1);
       expect(res.body.meta.total).toBe(1);
     });
 
-    it('GET /api/v1/orders/:id returns own order detail and 404 for another customer order', async () => {
+    it('GET /api/v1/orders/summary returns aggregate customer stats', async () => {
+      const token = signToken(5, 'customer');
+      mockQuery.mockResolvedValueOnce({ rows: [customerRow] }).mockResolvedValueOnce({
+        rows: [
+          {
+            total_orders: 5,
+            active_orders: 2,
+            completed_orders: 2,
+            cancelled_orders: 1,
+            menunggu_dp_count: 1,
+            dalam_produksi_count: 1,
+            siap_kirim_count: 0,
+            total_spent: 15000000,
+            total_paid: 10000000,
+            unpaid_balance: 5000000,
+          },
+        ],
+      });
+
+      const res = await request(app)
+        .get('/api/v1/orders/summary')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data).toEqual({
+        total_orders: 5,
+        active_orders: 2,
+        completed_orders: 2,
+        cancelled_orders: 1,
+        orders_by_status: {
+          menunggu_dp: 1,
+          dalam_produksi: 1,
+          siap_kirim: 0,
+          selesai: 2,
+          dibatalkan: 1,
+        },
+        total_spent: 15000000,
+        total_paid: 10000000,
+        unpaid_balance: 5000000,
+      });
+    });
+
+    it('GET /api/v1/orders/:id returns own order detail with status_logs and 404 for another customer order', async () => {
       const token = signToken(5, 'customer');
       mockQuery
         .mockResolvedValueOnce({ rows: [customerRow] })
         .mockResolvedValueOnce({ rows: [{ id: 12, customer_id: 5 }] })
         .mockResolvedValueOnce({ rows: [{ id: 31, product_name_snapshot: 'Snare' }] })
-        .mockResolvedValueOnce({ rows: [{ id: 7, amount: 500000 }] });
+        .mockResolvedValueOnce({ rows: [{ id: 7, amount: 500000 }] })
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              id: 1,
+              from_status: null,
+              to_status: 'menunggu_dp',
+              note: 'Pesanan dibuat oleh pelanggan',
+              created_at: '2026-12-10T05:00:00.000Z',
+            },
+          ],
+        });
 
       const okRes = await request(app)
         .get('/api/v1/orders/12')
@@ -326,6 +391,7 @@ describe('WhatsApp Preview & Customer Orders API', () => {
       expect(okRes.status).toBe(200);
       expect(okRes.body.data.items).toHaveLength(1);
       expect(okRes.body.data.payments).toHaveLength(1);
+      expect(okRes.body.data.status_logs).toHaveLength(1);
 
       mockQuery
         .mockResolvedValueOnce({ rows: [customerRow] })
@@ -395,7 +461,9 @@ describe('WhatsApp Preview & Customer Orders API', () => {
               subtotal_snapshot: 5000000,
             },
           ],
-        });
+        })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [] });
 
       mockQuery
         .mockResolvedValueOnce({ rows: [customerRow] })

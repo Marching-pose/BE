@@ -29,7 +29,18 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: '100kb' }));
+const json100kb = express.json({ limit: '100kb' });
+
+function isImageUploadPath(path) {
+  return path === '/api/v1/auth/me/avatar' || /^\/api\/v1\/admin\/products\/\d+\/image$/.test(path);
+}
+
+app.use((req, res, next) => {
+  if (isImageUploadPath(req.path)) {
+    return next();
+  }
+  return json100kb(req, res, next);
+});
 app.use(requestId);
 
 if (env.NODE_ENV !== 'test') {

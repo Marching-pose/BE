@@ -6,7 +6,7 @@ import { withOrderCodeRetry } from '../../utils/orderCode.js';
 import { buildMeta } from '../../utils/pagination.js';
 import { escapeLike } from '../../utils/sql.js';
 import { buildOrderMessage, buildWaUrl, calculateEstimate } from '../../utils/whatsapp.js';
-import { canTransition, computePaymentStatus } from './orderStatus.js';
+import { canTransition, computePaymentStatus, recordOrderStatusLog } from './orderStatus.js';
 
 const SORT_CLAUSE = {
   newest: 'o.created_at DESC, o.id DESC',
@@ -45,9 +45,10 @@ function appendAdminNote(existingNotes, targetStatus, note) {
 }
 
 function formatAdminOrderSummary(row) {
-  const { customer_name, customer_institution_name, customer_phone_wa, ...orderFields } = row;
+  const { customer_name, customer_institution_name, customer_phone_wa, items, ...orderFields } = row;
   return {
     ...orderFields,
+    items: Array.isArray(items) ? items : [],
     customer: {
       id: row.customer_id,
       name: customer_name,
@@ -209,7 +210,28 @@ export async function listAdminOrders({
        u.name AS customer_name,
        u.institution_name AS customer_institution_name,
        u.phone_wa AS customer_phone_wa,
-       (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) AS items_count
+       (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) AS items_count,
+       COALESCE(
+         (
+           SELECT json_agg(
+             json_build_object(
+               'id', oi.id,
+               'product_id', oi.product_id,
+               'product_name_snapshot', oi.product_name_snapshot,
+               'category_name_snapshot', oi.category_name_snapshot,
+               'quantity', oi.quantity,
+               'material_spec', oi.material_spec,
+               'size_spec', oi.size_spec,
+               'unit_price_snapshot', oi.unit_price_snapshot,
+               'subtotal_snapshot', oi.subtotal_snapshot
+             )
+             ORDER BY oi.id ASC
+           )
+           FROM order_items oi
+           WHERE oi.order_id = o.id
+         ),
+         '[]'::json
+       ) AS items
      FROM orders o
      JOIN users u ON u.id = o.customer_id
      ${whereSql}
@@ -253,9 +275,16 @@ export async function getAdminOrderDetail(orderId) {
     ...orderFields
   } = row;
 
-  const [itemsRes, paymentsRes] = await Promise.all([
+  const [itemsRes, paymentsRes, statusLogsRes] = await Promise.all([
     query('SELECT * FROM order_items WHERE order_id = $1 ORDER BY id ASC', [orderId]),
     query('SELECT * FROM payments WHERE order_id = $1 ORDER BY paid_at ASC, id ASC', [orderId]),
+    query(
+      `SELECT id, from_status, to_status, note, created_at
+       FROM order_status_logs
+       WHERE order_id = $1
+       ORDER BY created_at ASC, id ASC`,
+      [orderId]
+    ),
   ]);
 
   return {
@@ -270,6 +299,7 @@ export async function getAdminOrderDetail(orderId) {
     },
     items: itemsRes.rows,
     payments: paymentsRes.rows,
+    status_logs: statusLogsRes.rows,
   };
 }
 
@@ -374,6 +404,14 @@ export async function createAdminOrder(input, adminUser) {
 
       const orderRow = orderRes.rows[0];
       const insertedItems = await insertOrderItems(client, orderRow.id, items);
+
+      await recordOrderStatusLog(client, {
+        orderId: orderRow.id,
+        fromStatus: null,
+        toStatus: 'menunggu_dp',
+        note: 'Pesanan dicatat oleh admin',
+        changedByUserId: adminUser.id,
+      });
 
       return {
         ...orderRow,
@@ -501,7 +539,11 @@ export async function updateAdminOrder(orderId, input, adminUser) {
   });
 }
 
-export async function updateAdminOrderStatus(orderId, { order_status: targetStatus, note }) {
+export async function updateAdminOrderStatus(
+  orderId,
+  { order_status: targetStatus, note },
+  adminUser = null
+) {
   return withTransaction(async (client) => {
     const lockRes = await client.query('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [orderId]);
     const order = lockRes.rows[0];
@@ -540,11 +582,19 @@ export async function updateAdminOrderStatus(orderId, { order_status: targetStat
       [targetStatus, nextAdminNotes, orderId]
     );
 
+    await recordOrderStatusLog(client, {
+      orderId,
+      fromStatus: order.order_status,
+      toStatus: targetStatus,
+      note: cleanOptionalText(note),
+      changedByUserId: adminUser?.id ?? null,
+    });
+
     return rows[0];
   });
 }
 
-export async function repeatAdminOrder(orderId) {
+export async function repeatAdminOrder(orderId, adminUser = null) {
   const { rows: orderRows } = await query('SELECT * FROM orders WHERE id = $1', [orderId]);
   const sourceOrder = orderRows[0];
   if (!sourceOrder) {
@@ -640,6 +690,14 @@ export async function repeatAdminOrder(orderId) {
 
       const newOrder = orderRes.rows[0];
       const insertedItems = await insertOrderItems(client, newOrder.id, copiedItems);
+
+      await recordOrderStatusLog(client, {
+        orderId: newOrder.id,
+        fromStatus: null,
+        toStatus: 'menunggu_dp',
+        note: 'Repeat order dicatat oleh admin',
+        changedByUserId: adminUser?.id ?? null,
+      });
 
       return {
         order: {

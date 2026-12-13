@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import { validateImageUrl } from '../../utils/imageUpload.js';
 
 const PHONE_REGEX = /^(\+62|62|0)8[0-9]{7,12}$/;
 const PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).+$/;
@@ -49,6 +50,7 @@ export const registerSchema = Joi.object({
   }),
   institution_name: Joi.string().trim().max(150).allow('', null).optional(),
   address: Joi.string().trim().max(500).allow('', null).optional(),
+  province: Joi.string().trim().max(100).allow('', null).optional(),
 });
 
 export const loginSchema = Joi.object({
@@ -80,15 +82,12 @@ export const updateProfileSchema = Joi.object({
   institution_name: Joi.string().trim().max(150).allow('', null).optional(),
   phone_wa: phoneSchema.optional(),
   address: Joi.string().trim().max(500).allow('', null).optional(),
+  province: Joi.string().trim().max(100).allow('', null).optional(),
   avatar_url: Joi.string()
     .trim()
-    .uri({ scheme: ['http', 'https'] })
-    .max(1000)
+    .custom(validateImageUrl)
     .allow('', null)
-    .optional()
-    .messages({
-      'string.uri': 'Format URL avatar tidak valid',
-    }),
+    .optional(),
 })
   .min(1)
   .messages({

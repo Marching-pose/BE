@@ -2,7 +2,13 @@ import { Router } from 'express';
 import { authenticate } from '../../middlewares/auth.js';
 import { requireRole } from '../../middlewares/requireRole.js';
 import { validate } from '../../middlewares/validate.js';
-import { createProduct, deleteProduct, updateProduct } from './products.controller.js';
+import { uploadBodyParsers } from '../../utils/imageUpload.js';
+import {
+  createProduct,
+  deleteProduct,
+  updateProduct,
+  uploadProductImage,
+} from './products.controller.js';
 import {
   createProductSchema,
   productIdParamSchema,
@@ -19,6 +25,12 @@ router.put(
   validate(productIdParamSchema, 'params'),
   validate(updateProductSchema),
   updateProduct
+);
+router.post(
+  '/:id/image',
+  validate(productIdParamSchema, 'params'),
+  ...uploadBodyParsers,
+  uploadProductImage
 );
 router.delete('/:id', validate(productIdParamSchema, 'params'), deleteProduct);
 

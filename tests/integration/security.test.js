@@ -47,10 +47,14 @@ describe('Security Hardening & Access Control Matrix', () => {
   it('rejects guest requests with 401 across all protected routes', async () => {
     const protectedEndpoints = [
       ['get', '/api/v1/auth/me'],
+      ['post', '/api/v1/auth/me/avatar'],
       ['post', '/api/v1/auth/logout'],
       ['get', '/api/v1/orders'],
+      ['get', '/api/v1/orders/summary'],
       ['get', '/api/v1/admin/customers'],
       ['get', '/api/v1/admin/orders'],
+      ['get', '/api/v1/admin/notifications'],
+      ['get', '/api/v1/admin/testimonials'],
       ['get', '/api/v1/admin/payments'],
       ['get', '/api/v1/admin/reports/sales/summary'],
       ['get', '/api/v1/admin/dashboard'],
@@ -74,6 +78,8 @@ describe('Security Hardening & Access Control Matrix', () => {
       ['post', '/api/v1/admin/categories'],
       ['post', '/api/v1/admin/products'],
       ['get', '/api/v1/admin/orders'],
+      ['get', '/api/v1/admin/notifications'],
+      ['get', '/api/v1/admin/testimonials'],
       ['get', '/api/v1/admin/payments'],
       ['get', '/api/v1/admin/reports/sales/summary'],
       ['get', '/api/v1/admin/dashboard'],
@@ -96,6 +102,7 @@ describe('Security Hardening & Access Control Matrix', () => {
 
     const customerOrderEndpoints = [
       ['get', '/api/v1/orders'],
+      ['get', '/api/v1/orders/summary'],
       ['post', '/api/v1/orders'],
       ['get', '/api/v1/orders/1'],
       ['post', '/api/v1/orders/1/wa-redirect'],

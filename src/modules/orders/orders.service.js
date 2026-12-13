@@ -5,6 +5,8 @@ import { roundMoney } from '../../utils/money.js';
 import { withOrderCodeRetry } from '../../utils/orderCode.js';
 import { buildMeta } from '../../utils/pagination.js';
 import { buildOrderMessage, buildWaUrl, calculateEstimate } from '../../utils/whatsapp.js';
+import { createOrderNotification } from '../notifications/notifications.service.js';
+import { recordOrderStatusLog } from './orderStatus.js';
 
 function cleanOptionalText(value) {
   if (value === undefined || value === null) {
@@ -149,6 +151,25 @@ async function insertOrderWithItems({
         insertedItems.push(itemRes.rows[0]);
       }
 
+      await recordOrderStatusLog(client, {
+        orderId: orderRow.id,
+        fromStatus: null,
+        toStatus: 'menunggu_dp',
+        note: repeatedFromOrderId
+          ? 'Pesanan dibuat ulang (repeat order)'
+          : 'Pesanan dibuat oleh pelanggan',
+        changedByUserId: customerId,
+      });
+
+      await createOrderNotification(client, {
+        orderId: orderRow.id,
+        orderCode,
+        recipientName: orderInput.recipient_name,
+        institutionName:
+          cleanOptionalText(orderInput.institution_name) || customer?.institution_name || null,
+        isRepeat: Boolean(repeatedFromOrderId),
+      });
+
       return {
         order: {
           ...orderRow,
@@ -218,7 +239,28 @@ export async function listCustomerOrders(customerId, { order_status, page, limit
   const { rows } = await query(
     `SELECT
        o.*,
-       (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) AS items_count
+       (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) AS items_count,
+       COALESCE(
+         (
+           SELECT json_agg(
+             json_build_object(
+               'id', oi.id,
+               'product_id', oi.product_id,
+               'product_name_snapshot', oi.product_name_snapshot,
+               'category_name_snapshot', oi.category_name_snapshot,
+               'quantity', oi.quantity,
+               'material_spec', oi.material_spec,
+               'size_spec', oi.size_spec,
+               'unit_price_snapshot', oi.unit_price_snapshot,
+               'subtotal_snapshot', oi.subtotal_snapshot
+             )
+             ORDER BY oi.id ASC
+           )
+           FROM order_items oi
+           WHERE oi.order_id = o.id
+         ),
+         '[]'::json
+       ) AS items
      FROM orders o
      ${whereSql}
      ORDER BY o.created_at DESC, o.id DESC
@@ -227,8 +269,58 @@ export async function listCustomerOrders(customerId, { order_status, page, limit
   );
 
   return {
-    items: rows,
+    items: rows.map((row) => ({
+      ...row,
+      items: Array.isArray(row.items) ? row.items : [],
+    })),
     meta: buildMeta({ page, limit, total }),
+  };
+}
+
+export async function getCustomerOrdersSummary(customerId) {
+  const { rows } = await query(
+    `SELECT
+       COUNT(*) AS total_orders,
+       COUNT(*) FILTER (WHERE order_status IN ('menunggu_dp', 'dalam_produksi', 'siap_kirim')) AS active_orders,
+       COUNT(*) FILTER (WHERE order_status = 'selesai') AS completed_orders,
+       COUNT(*) FILTER (WHERE order_status = 'dibatalkan') AS cancelled_orders,
+       COUNT(*) FILTER (WHERE order_status = 'menunggu_dp') AS menunggu_dp_count,
+       COUNT(*) FILTER (WHERE order_status = 'dalam_produksi') AS dalam_produksi_count,
+       COUNT(*) FILTER (WHERE order_status = 'siap_kirim') AS siap_kirim_count,
+       COALESCE(
+         SUM(COALESCE(final_total, estimated_total)) FILTER (WHERE order_status <> 'dibatalkan'),
+         0
+       ) AS total_spent,
+       COALESCE(
+         SUM(paid_amount) FILTER (WHERE order_status <> 'dibatalkan'),
+         0
+       ) AS total_paid,
+       COALESCE(
+         SUM(GREATEST(COALESCE(final_total, estimated_total) - paid_amount, 0))
+           FILTER (WHERE order_status <> 'dibatalkan' AND payment_status <> 'paid'),
+         0
+       ) AS unpaid_balance
+     FROM orders
+     WHERE customer_id = $1`,
+    [customerId]
+  );
+
+  const row = rows[0] || {};
+  return {
+    total_orders: Number(row.total_orders ?? 0),
+    active_orders: Number(row.active_orders ?? 0),
+    completed_orders: Number(row.completed_orders ?? 0),
+    cancelled_orders: Number(row.cancelled_orders ?? 0),
+    orders_by_status: {
+      menunggu_dp: Number(row.menunggu_dp_count ?? 0),
+      dalam_produksi: Number(row.dalam_produksi_count ?? 0),
+      siap_kirim: Number(row.siap_kirim_count ?? 0),
+      selesai: Number(row.completed_orders ?? 0),
+      dibatalkan: Number(row.cancelled_orders ?? 0),
+    },
+    total_spent: roundMoney(row.total_spent ?? 0),
+    total_paid: roundMoney(row.total_paid ?? 0),
+    unpaid_balance: roundMoney(row.unpaid_balance ?? 0),
   };
 }
 
@@ -245,15 +337,23 @@ export async function getCustomerOrderDetail(customerId, orderId) {
     throw new AppError(404, 'NOT_FOUND', 'Pesanan tidak ditemukan');
   }
 
-  const [itemsRes, paymentsRes] = await Promise.all([
+  const [itemsRes, paymentsRes, statusLogsRes] = await Promise.all([
     query('SELECT * FROM order_items WHERE order_id = $1 ORDER BY id ASC', [orderId]),
     query('SELECT * FROM payments WHERE order_id = $1 ORDER BY paid_at ASC, id ASC', [orderId]),
+    query(
+      `SELECT id, from_status, to_status, note, created_at
+       FROM order_status_logs
+       WHERE order_id = $1
+       ORDER BY created_at ASC, id ASC`,
+      [orderId]
+    ),
   ]);
 
   return {
     ...order,
     items: itemsRes.rows,
     payments: paymentsRes.rows,
+    status_logs: statusLogsRes.rows,
   };
 }
 

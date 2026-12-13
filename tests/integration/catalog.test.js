@@ -180,13 +180,17 @@ describe('Public Catalog, Store Info & Testimonials API', () => {
     });
   });
 
-  it('GET /api/v1/store-info returns the 8 contract fields with OWNER_WHATSAPP_NUMBER', async () => {
+  it('GET /api/v1/store-info returns the 12 contract fields without [TODO placeholders', async () => {
     const res = await request(app).get('/api/v1/store-info');
 
     expect(res.status).toBe(200);
     expect(Object.keys(res.body.data).sort()).toEqual([
       'address',
       'description',
+      'email',
+      'latitude',
+      'longitude',
+      'maps_url',
       'name',
       'operating_hours',
       'order_flow',
@@ -195,17 +199,21 @@ describe('Public Catalog, Store Info & Testimonials API', () => {
       'whatsapp_number',
     ]);
     expect(res.body.data.whatsapp_number).toBe('6281234567890');
+    expect(JSON.stringify(res.body.data)).not.toContain('[TODO');
   });
 
-  it('GET /api/v1/testimonials applies default limit=6 and custom limit', async () => {
+  it('GET /api/v1/testimonials applies default limit=6 and returns extended metadata', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({
       rows: [
         {
           id: 1,
           author_name: 'Pembina',
+          author_role: 'Kepala Sekolah',
           institution_name: 'SMAN 1',
           rating: 5,
           content: 'Pelayanan baik',
+          image_url: '/testimonials/testi-1.jpg',
+          event_date: 'Agustus 2024',
           created_at: '2026-12-01T00:00:00.000Z',
         },
       ],

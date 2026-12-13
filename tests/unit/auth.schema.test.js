@@ -27,6 +27,7 @@ describe('auth helpers', () => {
       phone_wa: '081234567890',
       institution_name: null,
       address: undefined,
+      province: undefined,
       role: 'customer',
       avatar_url: null,
       is_active: true,
@@ -39,6 +40,7 @@ describe('auth helpers', () => {
       phone_wa: '081234567890',
       institution_name: null,
       address: null,
+      province: null,
       role: 'customer',
       avatar_url: null,
     });

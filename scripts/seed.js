@@ -7,6 +7,7 @@ import {
   SEED_CHATBOT_LOGS,
   SEED_CUSTOMERS,
   SEED_PRODUCTS,
+  SEED_TESTIMONIALS,
   generateSyntheticOrders,
   shouldBlockProductionSeed,
   validateSeedAdminEnv,
@@ -28,6 +29,7 @@ async function runSeed() {
     customers_created: 0,
     orders_created: 0,
     orders_skipped: 0,
+    testimonials_created: 0,
     chatbot_logs_created: 0,
   };
 
@@ -81,12 +83,18 @@ async function runSeed() {
         continue;
       }
       const existingProd = await client.query(
-        'SELECT id FROM products WHERE category_id = $1 AND name = $2',
+        'SELECT id, image_url FROM products WHERE category_id = $1 AND name = $2',
         [cat.id, prod.name]
       );
       let productId;
       if (existingProd.rows.length > 0) {
         productId = existingProd.rows[0].id;
+        if (!existingProd.rows[0].image_url && prod.image_url) {
+          await client.query(
+            'UPDATE products SET image_url = $1 WHERE id = $2 AND image_url IS NULL',
+            [prod.image_url, productId]
+          );
+        }
       } else {
         const insProd = await client.query(
           `INSERT INTO products (
@@ -121,18 +129,33 @@ async function runSeed() {
     const customerMap = new Map();
     const dummyHash = await bcrypt.hash('DummyPass123', env.BCRYPT_ROUNDS);
     for (const cust of SEED_CUSTOMERS) {
-      const existingCust = await client.query('SELECT id FROM users WHERE lower(email) = $1', [
-        cust.email,
-      ]);
+      const existingCust = await client.query(
+        'SELECT id, province FROM users WHERE lower(email) = $1',
+        [cust.email]
+      );
       let customerId;
       if (existingCust.rows.length > 0) {
         customerId = existingCust.rows[0].id;
+        if (!existingCust.rows[0].province && cust.province) {
+          await client.query(
+            'UPDATE users SET province = $1 WHERE id = $2 AND province IS NULL',
+            [cust.province, customerId]
+          );
+        }
       } else {
         const insCust = await client.query(
-          `INSERT INTO users (name, institution_name, email, password_hash, phone_wa, address, role)
-           VALUES ($1, $2, $3, $4, $5, $6, 'customer')
+          `INSERT INTO users (name, institution_name, email, password_hash, phone_wa, address, province, role)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'customer')
            RETURNING id`,
-          [cust.name, cust.institution_name, cust.email, dummyHash, cust.phone_wa, cust.address]
+          [
+            cust.name,
+            cust.institution_name,
+            cust.email,
+            dummyHash,
+            cust.phone_wa,
+            cust.address,
+            cust.province,
+          ]
         );
         customerId = insCust.rows[0].id;
         summary.customers_created += 1;
@@ -261,6 +284,41 @@ async function runSeed() {
       }
 
       summary.orders_created += 1;
+    }
+
+    for (const testi of SEED_TESTIMONIALS) {
+      const existingTesti = await client.query(
+        'SELECT id FROM testimonials WHERE author_name = $1 AND COALESCE(institution_name, $2) = COALESCE($3, $2)',
+        [testi.author_name, '', testi.institution_name]
+      );
+      if (existingTesti.rows.length > 0) {
+        continue;
+      }
+
+      await client.query(
+        `INSERT INTO testimonials (
+           author_name,
+           author_role,
+           institution_name,
+           rating,
+           content,
+           image_url,
+           event_date,
+           is_published
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          testi.author_name,
+          testi.author_role,
+          testi.institution_name,
+          testi.rating,
+          testi.content,
+          testi.image_url,
+          testi.event_date,
+          testi.is_published,
+        ]
+      );
+      summary.testimonials_created += 1;
     }
 
     for (const log of SEED_CHATBOT_LOGS) {

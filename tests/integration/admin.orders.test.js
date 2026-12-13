@@ -127,7 +127,10 @@ describe('Admin Orders & Status API', () => {
           ],
         })
         .mockResolvedValueOnce({ rows: [{ id: 31 }] })
-        .mockResolvedValueOnce({ rows: [{ id: 7 }] });
+        .mockResolvedValueOnce({ rows: [{ id: 7 }] })
+        .mockResolvedValueOnce({
+          rows: [{ id: 1, from_status: null, to_status: 'menunggu_dp', note: 'Pesanan dibuat' }],
+        });
 
       const okRes = await request(app)
         .get('/api/v1/admin/orders/12')
@@ -136,6 +139,7 @@ describe('Admin Orders & Status API', () => {
       expect(okRes.body.data.customer.email).toBe('budi@example.test');
       expect(okRes.body.data.items).toHaveLength(1);
       expect(okRes.body.data.payments).toHaveLength(1);
+      expect(okRes.body.data.status_logs).toHaveLength(1);
 
       mockQuery
         .mockResolvedValueOnce({ rows: [adminUser] })
@@ -167,7 +171,8 @@ describe('Admin Orders & Status API', () => {
           ],
         })
         .mockResolvedValueOnce({ rows: [{ id: 41 }] })
-        .mockResolvedValueOnce({ rows: [{ id: 42 }] });
+        .mockResolvedValueOnce({ rows: [{ id: 42 }] })
+        .mockResolvedValueOnce({ rows: [] });
 
       mockQuery
         .mockResolvedValueOnce({ rows: [adminUser] })
@@ -360,7 +365,8 @@ describe('Admin Orders & Status API', () => {
                   admin_notes: '[2026-12-10 13:00 WIB | selesai] Sudah diterima',
                 },
               ],
-            }),
+            })
+            .mockResolvedValueOnce({ rows: [] }),
         })
       );
       const finishRes = await request(app)
@@ -417,7 +423,8 @@ describe('Admin Orders & Status API', () => {
             },
           ],
         })
-        .mockResolvedValueOnce({ rows: [{ id: 60 }] });
+        .mockResolvedValueOnce({ rows: [{ id: 60 }] })
+        .mockResolvedValueOnce({ rows: [] });
 
       mockQuery
         .mockResolvedValueOnce({ rows: [adminUser] })

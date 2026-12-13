@@ -79,13 +79,29 @@ describe('whatsapp & estimate utils', () => {
     });
 
     expect(previewMsg).toContain('*Order ID:* (dibuat setelah pesanan disimpan)');
-    expect(previewMsg).toContain('*Pemesan:* Budi Santoso (SMAN 1 Semarang)');
+    expect(previewMsg).toContain('*Pemesan / Instansi:* Budi Santoso (SMAN 1 Semarang)');
     expect(previewMsg).toContain('1. Snare Drum 14" - 10 pcs');
     expect(previewMsg).toContain('Bahan: Stainless steel | Ukuran: 14 inch');
     expect(previewMsg).toContain('Catatan: Warna hitam & merah\nLogo sekolah');
     expect(previewMsg).toContain('*Estimasi Total:* Rp 12.000.000');
     expect(previewMsg).toContain('*Estimasi DP:* Rp 6.000.000');
     expect(previewMsg).not.toContain('—');
+
+    const guestPreview = buildOrderMessage({
+      order: {
+        order_code: null,
+        recipient_name: 'Ibu Ratna',
+        institution_name: 'TK ABA Yogyakarta',
+        recipient_phone: '081234567890',
+        shipping_address: 'Jl. Ringroad Selatan No. 1',
+        payment_scheme: 'full_payment',
+        estimated_total: 1000000,
+        estimated_dp_amount: 0,
+      },
+      items: [{ product_name_snapshot: 'Bell Lyra', quantity: 1 }],
+      customer: null,
+    });
+    expect(guestPreview).toContain('*Pemesan / Instansi:* Ibu Ratna (TK ABA Yogyakarta)');
 
     const url = buildWaUrl('0812-3456-7890', previewMsg);
     expect(url.startsWith('https://wa.me/6281234567890?text=')).toBe(true);

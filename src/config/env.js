@@ -15,6 +15,9 @@ const envSchema = Joi.object({
   GENAI_BASE_URL: Joi.string().trim().allow('').default(''),
   GENAI_API_KEY: Joi.string().trim().allow('').default(''),
   GENAI_TIMEOUT_MS: Joi.number().integer().min(1000).max(25000).default(20000),
+  SUPABASE_URL: Joi.string().trim().allow('').default(''),
+  SUPABASE_SERVICE_ROLE_KEY: Joi.string().trim().allow('').default(''),
+  SUPABASE_STORAGE_BUCKET: Joi.string().trim().default('marching-pose-media'),
 });
 
 export function parseEnv(rawEnv) {

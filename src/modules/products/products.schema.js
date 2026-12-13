@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import { validateImageUrl } from '../../utils/imageUpload.js';
 
 export const listProductsQuerySchema = Joi.object({
   category: Joi.string().trim().max(120).allow('').optional(),
@@ -37,13 +38,9 @@ export const createProductSchema = Joi.object({
   default_size_info: Joi.string().trim().max(100).allow('', null).optional(),
   image_url: Joi.string()
     .trim()
-    .uri({ scheme: ['http', 'https'] })
-    .max(1000)
+    .custom(validateImageUrl)
     .allow('', null)
-    .optional()
-    .messages({
-      'string.uri': 'Format URL gambar tidak valid',
-    }),
+    .optional(),
   is_available: Joi.boolean().default(true).optional(),
 });
 
@@ -65,13 +62,9 @@ export const updateProductSchema = Joi.object({
   default_size_info: Joi.string().trim().max(100).allow('', null).optional(),
   image_url: Joi.string()
     .trim()
-    .uri({ scheme: ['http', 'https'] })
-    .max(1000)
+    .custom(validateImageUrl)
     .allow('', null)
-    .optional()
-    .messages({
-      'string.uri': 'Format URL gambar tidak valid',
-    }),
+    .optional(),
   is_available: Joi.boolean().optional(),
 })
   .min(1)

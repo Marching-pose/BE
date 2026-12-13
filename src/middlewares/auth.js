@@ -20,7 +20,7 @@ async function loadActiveUserFromToken(token) {
   }
 
   const { rows } = await query(
-    `SELECT id, name, institution_name, email, phone_wa, address, avatar_url, role, is_active
+    `SELECT id, name, institution_name, email, phone_wa, address, province, avatar_url, role, is_active
      FROM users
      WHERE id = $1`,
     [userId]
