@@ -1,8 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 
 const mockQuery = vi.fn();
+const mockFetch = vi.fn();
 
 vi.mock('../../src/db/pool.js', () => ({
   query: mockQuery,
@@ -49,23 +50,39 @@ const adminUser = {
 };
 
 describe('FE MVP Gap Enhancements', () => {
+  const originalSupabaseUrl = env.SUPABASE_URL;
+  const originalStorageKey = env.supabaseStorageKey;
+  const originalBucket = env.SUPABASE_STORAGE_BUCKET;
+
   beforeEach(() => {
     mockQuery.mockReset();
+    mockFetch.mockReset();
+    vi.stubGlobal('fetch', mockFetch);
+    env.SUPABASE_URL = 'https://demo.supabase.co';
+    env.supabaseStorageKey = 'sb_secret_test_key';
+    env.SUPABASE_STORAGE_BUCKET = 'marching-pose-media';
   });
 
-  describe('Profile Avatar Upload & Province (Items 1 & 10)', () => {
-    it('uploads PNG avatar via multipart/form-data and updates user avatar_url', async () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    env.SUPABASE_URL = originalSupabaseUrl;
+    env.supabaseStorageKey = originalStorageKey;
+    env.SUPABASE_STORAGE_BUCKET = originalBucket;
+  });
+
+  describe('Profile Avatar Upload to Supabase Storage & Province (Items 1 & 10)', () => {
+    it('uploads PNG avatar via multipart/form-data to Supabase Storage and updates user avatar_url', async () => {
       const token = signToken(5, 'customer');
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+      });
+
       mockQuery
         .mockResolvedValueOnce({ rows: [customerUser] })
-        .mockResolvedValueOnce({
-          rows: [
-            {
-              ...customerUser,
-              avatar_url: `data:image/png;base64,${PNG_1X1_BUFFER.toString('base64')}`,
-            },
-          ],
-        });
+        .mockImplementationOnce(async (_sql, params) => ({
+          rows: [{ ...customerUser, avatar_url: params[0] }],
+        }));
 
       const res = await request(app)
         .post('/api/v1/auth/me/avatar')
@@ -73,41 +90,76 @@ describe('FE MVP Gap Enhancements', () => {
         .attach('avatar', PNG_1X1_BUFFER, { filename: 'avatar.png', contentType: 'image/png' });
 
       expect(res.status).toBe(200);
-      expect(res.body.data.user.avatar_url).toMatch(/^data:image\/png;base64,/);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      const [uploadUrl, fetchOpts] = mockFetch.mock.calls[0];
+      expect(uploadUrl).toMatch(
+        /^https:\/\/demo\.supabase\.co\/storage\/v1\/object\/marching-pose-media\/avatars\/user-5-.*\.png$/
+      );
+      expect(fetchOpts.headers.Authorization).toBe('Bearer sb_secret_test_key');
+      expect(res.body.data.user.avatar_url).toMatch(
+        /^https:\/\/demo\.supabase\.co\/storage\/v1\/object\/public\/marching-pose-media\/avatars\/user-5-.*\.png$/
+      );
     });
 
-    it('uploads avatar via JSON image_base64 and rejects invalid image bytes', async () => {
+    it('auto-creates public Supabase bucket on 404 Bucket not found and retries upload', async () => {
       const token = signToken(5, 'customer');
+      mockFetch
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 404,
+          text: async () => '{"error":"Bucket not found"}',
+        })
+        .mockResolvedValueOnce({ ok: true, status: 200 })
+        .mockResolvedValueOnce({ ok: true, status: 200 });
+
       mockQuery
         .mockResolvedValueOnce({ rows: [customerUser] })
-        .mockResolvedValueOnce({
-          rows: [
-            {
-              ...customerUser,
-              avatar_url: `data:image/png;base64,${PNG_1X1_BUFFER.toString('base64')}`,
-            },
-          ],
-        });
+        .mockImplementationOnce(async (_sql, params) => ({
+          rows: [{ ...customerUser, avatar_url: params[0] }],
+        }));
 
-      const okRes = await request(app)
+      const res = await request(app)
         .post('/api/v1/auth/me/avatar')
         .set('Authorization', `Bearer ${token}`)
-        .send({
-          image_base64: `data:image/png;base64,${PNG_1X1_BUFFER.toString('base64')}`,
-        });
+        .attach('avatar', PNG_1X1_BUFFER, { filename: 'avatar.png', contentType: 'image/png' });
 
-      expect(okRes.status).toBe(200);
-      expect(okRes.body.data.user.avatar_url).toMatch(/^data:image\/png;base64,/);
+      expect(res.status).toBe(200);
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+      expect(mockFetch.mock.calls[1][0]).toBe('https://demo.supabase.co/storage/v1/bucket');
+      expect(res.body.data.user.avatar_url).toContain('/storage/v1/object/public/marching-pose-media/');
+    });
+
+    it('returns 503 when Supabase Storage is not configured and 400 on JSON or non-image file', async () => {
+      const token = signToken(5, 'customer');
 
       mockQuery.mockResolvedValueOnce({ rows: [customerUser] });
-      const badRes = await request(app)
+      const jsonRes = await request(app)
         .post('/api/v1/auth/me/avatar')
         .set('Authorization', `Bearer ${token}`)
-        .send({
-          image_base64: Buffer.from('not-an-image').toString('base64'),
+        .send({ avatar_url: 'https://example.test/a.png' });
+      expect(jsonRes.status).toBe(400);
+      expect(jsonRes.body.code).toBe('VALIDATION_ERROR');
+
+      mockQuery.mockResolvedValueOnce({ rows: [customerUser] });
+      const badFileRes = await request(app)
+        .post('/api/v1/auth/me/avatar')
+        .set('Authorization', `Bearer ${token}`)
+        .attach('avatar', Buffer.from('not-an-image-bytes'), {
+          filename: 'fake.png',
+          contentType: 'image/png',
         });
-      expect(badRes.status).toBe(400);
-      expect(badRes.body.code).toBe('VALIDATION_ERROR');
+      expect(badFileRes.status).toBe(400);
+      expect(badFileRes.body.code).toBe('VALIDATION_ERROR');
+
+      env.SUPABASE_URL = '';
+      env.supabaseStorageKey = '';
+      mockQuery.mockResolvedValueOnce({ rows: [customerUser] });
+      const unconfiguredRes = await request(app)
+        .post('/api/v1/auth/me/avatar')
+        .set('Authorization', `Bearer ${token}`)
+        .attach('avatar', PNG_1X1_BUFFER, { filename: 'avatar.png', contentType: 'image/png' });
+      expect(unconfiguredRes.status).toBe(503);
+      expect(unconfiguredRes.body.code).toBe('SERVICE_UNAVAILABLE');
     });
 
     it('updates province on PATCH /api/v1/auth/me', async () => {
@@ -128,16 +180,20 @@ describe('FE MVP Gap Enhancements', () => {
     });
   });
 
-  describe('Admin Product Image Upload (Item 3)', () => {
-    it('uploads product image via multipart/form-data and returns updated product', async () => {
+  describe('Admin Product & Testimonial Image Upload (Items 3 & 4)', () => {
+    it('uploads product image to Supabase Storage and returns updated product', async () => {
       const adminToken = signToken(1, 'admin');
-      const dataUri = `data:image/png;base64,${PNG_1X1_BUFFER.toString('base64')}`;
+      mockFetch.mockResolvedValueOnce({ ok: true, status: 200 });
 
+      let savedUrl = '';
       mockQuery
         .mockResolvedValueOnce({ rows: [adminUser] })
         .mockResolvedValueOnce({ rows: [{ id: 1 }] })
-        .mockResolvedValueOnce({ rows: [] })
-        .mockResolvedValueOnce({
+        .mockImplementationOnce(async (_sql, params) => {
+          savedUrl = params[0];
+          return { rows: [] };
+        })
+        .mockImplementationOnce(async () => ({
           rows: [
             {
               id: 1,
@@ -146,14 +202,14 @@ describe('FE MVP Gap Enhancements', () => {
               base_price: 1500000,
               default_material: 'Stainless steel',
               default_size_info: '14 inch',
-              image_url: dataUri,
+              image_url: savedUrl,
               is_available: true,
               category_id: 1,
               category_name: 'Alat Musik',
               category_slug: 'alat-musik',
             },
           ],
-        });
+        }));
 
       const res = await request(app)
         .post('/api/v1/admin/products/1/image')
@@ -161,7 +217,31 @@ describe('FE MVP Gap Enhancements', () => {
         .attach('image', PNG_1X1_BUFFER, { filename: 'snare.png', contentType: 'image/png' });
 
       expect(res.status).toBe(200);
-      expect(res.body.data.image_url).toBe(dataUri);
+      expect(res.body.data.image_url).toMatch(
+        /^https:\/\/demo\.supabase\.co\/storage\/v1\/object\/public\/marching-pose-media\/products\/product-1-.*\.png$/
+      );
+    });
+
+    it('uploads testimonial image to Supabase Storage and returns updated testimonial', async () => {
+      const adminToken = signToken(1, 'admin');
+      mockFetch.mockResolvedValueOnce({ ok: true, status: 200 });
+
+      mockQuery
+        .mockResolvedValueOnce({ rows: [adminUser] })
+        .mockResolvedValueOnce({ rows: [{ id: 3 }] })
+        .mockImplementationOnce(async (_sql, params) => ({
+          rows: [{ id: 3, author_name: 'Ibu Sri', image_url: params[0] }],
+        }));
+
+      const res = await request(app)
+        .post('/api/v1/admin/testimonials/3/image')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .attach('image', PNG_1X1_BUFFER, { filename: 'testi.png', contentType: 'image/png' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.image_url).toMatch(
+        /^https:\/\/demo\.supabase\.co\/storage\/v1\/object\/public\/marching-pose-media\/testimonials\/testimonial-3-.*\.png$/
+      );
     });
   });
 

@@ -32,7 +32,11 @@ app.use(
 const json100kb = express.json({ limit: '100kb' });
 
 function isImageUploadPath(path) {
-  return path === '/api/v1/auth/me/avatar' || /^\/api\/v1\/admin\/products\/\d+\/image$/.test(path);
+  return (
+    path === '/api/v1/auth/me/avatar' ||
+    /^\/api\/v1\/admin\/products\/\d+\/image$/.test(path) ||
+    /^\/api\/v1\/admin\/testimonials\/\d+\/image$/.test(path)
+  );
 }
 
 app.use((req, res, next) => {

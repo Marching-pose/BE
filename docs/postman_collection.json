@@ -79,7 +79,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Budi Santoso\",\n  \"address\": \"Jl. Pemuda No. 5, Semarang\",\n  \"province\": \"Jawa Tengah\",\n  \"avatar_url\": \"https://images.unsplash.com/photo-1519892300165-cb5542fb47c7?auto=format&fit=crop&w=400&q=80\"\n}"
+              "raw": "{\n  \"name\": \"Budi Santoso\",\n  \"address\": \"Jl. Pemuda No. 5, Semarang\",\n  \"province\": \"Jawa Tengah\"\n}"
             },
             "url": "{{base_url}}/auth/me"
           }
@@ -89,12 +89,18 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              { "key": "Authorization", "value": "Bearer {{token}}" }
             ],
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"avatar_url\": \"https://images.unsplash.com/photo-1519892300165-cb5542fb47c7?auto=format&fit=crop&w=400&q=80\"\n}"
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "avatar",
+                  "type": "file",
+                  "src": "",
+                  "description": "Pilih file foto profil (JPG, PNG, atau WebP, maks 4 MB)"
+                }
+              ]
             },
             "url": "{{base_url}}/auth/me/avatar"
           }
@@ -343,12 +349,18 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
             ],
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"image_url\": \"https://images.unsplash.com/photo-1519892300165-cb5542fb47c7?auto=format&fit=crop&w=800&q=80\"\n}"
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "",
+                  "description": "Pilih file foto produk (JPG, PNG, atau WebP, maks 4 MB)"
+                }
+              ]
             },
             "url": "{{base_url}}/admin/products/{{product_id}}/image"
           }
@@ -379,7 +391,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"author_name\": \"Ibu Sri Wahyuni\",\n  \"author_role\": \"Kepala Sekolah\",\n  \"institution_name\": \"TK ABA Karanganyar\",\n  \"rating\": 5,\n  \"content\": \"Kostum mayoret dan seragam sangat pas untuk anak-anak!\",\n  \"image_url\": \"/testimonials/testi-aba-karanganyar.jpg\",\n  \"event_date\": \"Agustus 2024\",\n  \"is_published\": true\n}"
+              "raw": "{\n  \"author_name\": \"Ibu Sri Wahyuni\",\n  \"author_role\": \"Kepala Sekolah\",\n  \"institution_name\": \"TK ABA Karanganyar\",\n  \"rating\": 5,\n  \"content\": \"Kostum mayoret dan seragam sangat pas untuk anak-anak!\",\n  \"event_date\": \"Agustus 2024\",\n  \"is_published\": true\n}"
             },
             "url": "{{base_url}}/admin/testimonials"
           }
@@ -397,6 +409,27 @@
               "raw": "{\n  \"rating\": 5,\n  \"is_published\": true\n}"
             },
             "url": "{{base_url}}/admin/testimonials/{{testimonial_id}}"
+          }
+        },
+        {
+          "name": "Upload Testimonial Image",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "",
+                  "description": "Pilih file foto dokumentasi testimoni (JPG, PNG, atau WebP, maks 4 MB)"
+                }
+              ]
+            },
+            "url": "{{base_url}}/admin/testimonials/{{testimonial_id}}/image"
           }
         },
         {

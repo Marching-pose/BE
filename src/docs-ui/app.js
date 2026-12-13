@@ -105,7 +105,9 @@
     reqTab: 'params',
     resTab: 'body',
     bodyMode: 'form',
+    bodyKind: 'json',
     bodyData: null,
+    formDataFields: [],
     codeLang: 'axios',
     variables: {},
     defaultVariables: {},
@@ -628,6 +630,10 @@
   }
 
   function validateBodyJson() {
+    if (state.bodyKind === 'formdata') {
+      els.bodyError.textContent = '';
+      return true;
+    }
     const method = els.reqMethod.value;
     const raw = els.reqBody.value.trim();
     if (method === 'GET' || method === 'DELETE' || raw === '') {
@@ -894,8 +900,129 @@
     return section;
   }
 
+  function renderFormDataFields() {
+    els.addBodyFieldBtn.hidden = true;
+    const grid = document.createElement('div');
+    grid.className = 'body-fields-grid';
+
+    for (const field of state.formDataFields) {
+      const wrap = document.createElement('div');
+      wrap.className = 'body-field body-field-wide file-upload-card';
+
+      const head = document.createElement('div');
+      head.className = 'body-field-head';
+
+      const fieldId = `body-field-formdata-${field.key}`;
+      const label = document.createElement('label');
+      label.className = 'body-field-label';
+      label.htmlFor = fieldId;
+      label.textContent = field.key;
+
+      const tag = document.createElement('span');
+      tag.className = 'type-tag';
+      tag.textContent = field.type === 'file' ? 'file (multipart/form-data)' : 'text';
+
+      head.append(label, tag);
+      wrap.appendChild(head);
+
+      if (field.description) {
+        const desc = document.createElement('p');
+        desc.className = 'helper-text';
+        desc.textContent = field.description;
+        wrap.appendChild(desc);
+      }
+
+      if (field.type === 'file') {
+        const input = document.createElement('input');
+        input.id = fieldId;
+        input.type = 'file';
+        input.accept = 'image/jpeg,image/png,image/webp';
+        input.className = 'file-input';
+
+        input.addEventListener('change', () => {
+          const chosen = input.files?.[0] || null;
+          field.file = chosen;
+          field.previewDataUrl = '';
+          renderCodeSnippet();
+
+          if (!chosen) {
+            renderBodyForm();
+            return;
+          }
+
+          const reader = new FileReader();
+          reader.onload = () => {
+            field.previewDataUrl = typeof reader.result === 'string' ? reader.result : '';
+            renderBodyForm();
+          };
+          reader.onerror = () => {
+            renderBodyForm();
+          };
+          reader.readAsDataURL(chosen);
+        });
+
+        wrap.appendChild(input);
+
+        if (field.file) {
+          const previewRow = document.createElement('div');
+          previewRow.className = 'file-preview-row';
+
+          if (field.previewDataUrl) {
+            const img = document.createElement('img');
+            img.className = 'file-preview-img';
+            img.src = field.previewDataUrl;
+            img.alt = `Pratinjau ${field.file.name}`;
+            previewRow.appendChild(img);
+          }
+
+          const meta = document.createElement('div');
+          meta.className = 'file-preview-meta';
+          const nameEl = document.createElement('strong');
+          nameEl.textContent = field.file.name;
+          const sizeEl = document.createElement('span');
+          sizeEl.className = 'metric-text';
+          sizeEl.textContent = `${formatBytes(field.file.size)} (${field.file.type || 'image'})`;
+          meta.append(nameEl, sizeEl);
+
+          const clearBtn = document.createElement('button');
+          clearBtn.type = 'button';
+          clearBtn.className = 'btn btn-small btn-secondary';
+          clearBtn.textContent = 'Hapus File';
+          clearBtn.addEventListener('click', () => {
+            field.file = null;
+            field.previewDataUrl = '';
+            renderBodyForm();
+            renderCodeSnippet();
+          });
+
+          previewRow.append(meta, clearBtn);
+          wrap.appendChild(previewRow);
+        }
+      } else {
+        const input = document.createElement('input');
+        input.id = fieldId;
+        input.type = 'text';
+        input.className = 'input';
+        input.value = field.value || '';
+        input.addEventListener('input', () => {
+          field.value = input.value;
+          renderCodeSnippet();
+        });
+        wrap.appendChild(input);
+      }
+
+      grid.appendChild(wrap);
+    }
+
+    els.bodyFormContainer.appendChild(grid);
+  }
+
   function renderBodyForm() {
     els.bodyFormContainer.replaceChildren();
+    if (state.bodyKind === 'formdata') {
+      renderFormDataFields();
+      return;
+    }
     const method = els.reqMethod.value;
     const raw = els.reqBody.value.trim();
 
@@ -1037,18 +1164,31 @@
     keyInput.focus();
   }
 
+  function updateBodyModeControls() {
+    const isFormData = state.bodyKind === 'formdata';
+    els.bodyModeBtns.forEach((btn) => {
+      if (btn.dataset.bodyMode === 'raw') {
+        btn.hidden = isFormData;
+      } else {
+        btn.hidden = false;
+      }
+      const active = (isFormData ? 'form' : state.bodyMode) === btn.dataset.bodyMode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+  }
+
   function setBodyMode(mode) {
+    if (state.bodyKind === 'formdata') {
+      mode = 'form';
+    }
     if (mode === 'form' && state.bodyMode === 'raw' && !validateBodyJson()) {
       showToast('JSON tidak valid. Perbaiki dulu sebelum beralih ke Form Field.');
       return;
     }
 
     state.bodyMode = mode;
-    els.bodyModeBtns.forEach((btn) => {
-      const active = btn.dataset.bodyMode === mode;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-selected', String(active));
-    });
+    updateBodyModeControls();
 
     const isForm = mode === 'form';
     els.bodyFormContainer.hidden = !isForm;
@@ -1084,6 +1224,69 @@
     const method = els.reqMethod.value;
     const url = interpolate(els.reqUrl.value, state.variables);
     const headers = getResolvedHeaders();
+
+    if (state.bodyKind === 'formdata') {
+      const fdHeaders = { ...headers };
+      for (const k of Object.keys(fdHeaders)) {
+        if (k.toLowerCase() === 'content-type') {
+          delete fdHeaders[k];
+        }
+      }
+      const appendLines = state.formDataFields.map((f) =>
+        f.type === 'file'
+          ? `formData.append(${JSON.stringify(f.key)}, fileInput.files[0]);`
+          : `formData.append(${JSON.stringify(f.key)}, ${JSON.stringify(f.value || '')});`
+      );
+
+      if (state.codeLang === 'axios') {
+        const lines = [
+          'const formData = new FormData();',
+          ...appendLines,
+          '',
+          'const response = await axios({',
+          `  method: '${method.toLowerCase()}',`,
+          `  url: ${JSON.stringify(url)},`,
+        ];
+        if (Object.keys(fdHeaders).length > 0) {
+          lines.push(`  headers: ${JSON.stringify(fdHeaders, null, 2).replace(/\n/g, '\n  ')},`);
+        }
+        lines.push('  data: formData,', '});', 'console.log(response.data);');
+        els.codeSnippet.textContent = lines.join('\n');
+        return;
+      }
+
+      if (state.codeLang === 'fetch') {
+        const opts = { method };
+        if (Object.keys(fdHeaders).length > 0) {
+          opts.headers = fdHeaders;
+        }
+        const optsJson = JSON.stringify(opts, null, 2).replace(/\}\s*$/, ',\n  body: formData,\n}');
+        els.codeSnippet.textContent = [
+          'const formData = new FormData();',
+          ...appendLines,
+          '',
+          `const res = await fetch(${JSON.stringify(url)}, ${optsJson});`,
+          'const payload = await res.json();',
+          'console.log(payload);',
+        ].join('\n');
+        return;
+      }
+
+      const parts = [`curl -X ${method} ${JSON.stringify(url)}`];
+      for (const [k, v] of Object.entries(fdHeaders)) {
+        parts.push(`  -H ${JSON.stringify(`${k}: ${v}`)}`);
+      }
+      for (const f of state.formDataFields) {
+        parts.push(
+          f.type === 'file'
+            ? `  -F ${JSON.stringify(`${f.key}=@/path/to/foto.jpg`)}`
+            : `  -F ${JSON.stringify(`${f.key}=${f.value || ''}`)}`
+        );
+      }
+      els.codeSnippet.textContent = parts.join(' \\\n');
+      return;
+    }
+
     const rawBody = els.reqBody.value.trim();
     const hasBody = method !== 'GET' && method !== 'HEAD' && rawBody !== '';
 
@@ -1288,11 +1491,14 @@
 
       btn.append(methodBadge, pathSpan, statusSpan, timeSpan);
       btn.addEventListener('click', () => {
+        state.bodyKind = item.bodyKind || 'json';
+        state.formDataFields = [];
         els.reqMethod.value = item.method;
         els.reqUrl.value = item.rawUrl;
         els.reqBody.value = item.body || '';
         state.headers = (item.headers || []).map((h) => ({ ...h }));
         state.params = parseQueryToParams(item.rawUrl);
+        updateBodyModeControls();
         renderKvTable(els.paramsTbody, state.params, els.paramsCount, syncUrlFromParams);
         renderKvTable(els.headersTbody, state.headers, els.headersCount, renderCodeSnippet);
         renderBodyForm();
@@ -1315,6 +1521,12 @@
     els.reqMethod.value = endpoint.method;
     els.reqUrl.value = endpoint.rawUrl;
     els.reqBody.value = endpoint.rawBody || '';
+    state.bodyKind = endpoint.bodyKind || 'json';
+    state.formDataFields = (endpoint.formData || []).map((f) => ({
+      ...f,
+      file: null,
+      previewDataUrl: '',
+    }));
 
     state.params = parseQueryToParams(endpoint.rawUrl);
     state.headers = endpoint.headers.map((h) => ({ ...h, enabled: true }));
@@ -1322,11 +1534,16 @@
     renderKvTable(els.paramsTbody, state.params, els.paramsCount, syncUrlFromParams);
     renderKvTable(els.headersTbody, state.headers, els.headersCount, renderCodeSnippet);
     validateBodyJson();
-    renderBodyForm();
+    if (state.bodyKind === 'formdata') {
+      setBodyMode('form');
+    } else {
+      updateBodyModeControls();
+      renderBodyForm();
+    }
     updateResolvedPreview();
     renderCodeSnippet();
 
-    if (endpoint.rawBody) {
+    if (endpoint.rawBody || state.bodyKind === 'formdata') {
       setReqTab('body');
     } else if (state.params.length > 0) {
       setReqTab('params');
@@ -1547,6 +1764,16 @@
       return;
     }
 
+    if (state.bodyKind === 'formdata') {
+      const hasFileField = state.formDataFields.some((f) => f.type === 'file');
+      const hasSelectedFile = state.formDataFields.some((f) => f.type === 'file' && f.file);
+      if (hasFileField && !hasSelectedFile) {
+        setReqTab('body');
+        showToast('Pilih file foto terlebih dahulu sebelum menekan Send.');
+        return;
+      }
+    }
+
     if (state.abortController) {
       state.abortController.abort();
     }
@@ -1573,7 +1800,24 @@
         headers,
         signal: controller.signal,
       };
-      if (method !== 'GET' && method !== 'HEAD' && rawBody.trim() !== '') {
+      if (state.bodyKind === 'formdata') {
+        for (const k of Object.keys(headers)) {
+          if (k.toLowerCase() === 'content-type') {
+            delete headers[k];
+          }
+        }
+        const fd = new FormData();
+        for (const field of state.formDataFields) {
+          if (field.type === 'file') {
+            if (field.file) {
+              fd.append(field.key, field.file);
+            }
+          } else {
+            fd.append(field.key, field.value || '');
+          }
+        }
+        fetchOptions.body = fd;
+      } else if (method !== 'GET' && method !== 'HEAD' && rawBody.trim() !== '') {
         fetchOptions.body = rawBody;
       }
 
@@ -1636,6 +1880,7 @@
       pushHistory({
         method,
         rawUrl,
+        bodyKind: state.bodyKind,
         body: rawBody,
         headers: state.headers.map((h) => ({ ...h })),
         status: response.status,
@@ -1661,6 +1906,7 @@
         pushHistory({
           method,
           rawUrl,
+          bodyKind: state.bodyKind,
           body: rawBody,
           headers: state.headers.map((h) => ({ ...h })),
           status: 0,
@@ -1685,6 +1931,15 @@
           key: h.key || '',
           value: h.value || '',
         }));
+        const bodyKind = req.body?.mode === 'formdata' ? 'formdata' : 'json';
+        const formData = Array.isArray(req.body?.formdata)
+          ? req.body.formdata.map((entry) => ({
+              key: entry.key || 'file',
+              type: entry.type === 'file' ? 'file' : 'text',
+              value: entry.value || '',
+              description: entry.description || '',
+            }))
+          : [];
         const rawBody = req.body?.raw || '';
         list.push({
           id: `${folder.name}::${folderIndex}`,
@@ -1694,6 +1949,8 @@
           method: String(req.method || 'GET').toUpperCase(),
           rawUrl,
           headers,
+          bodyKind,
+          formData,
           rawBody,
           role: inferRole(req),
         });

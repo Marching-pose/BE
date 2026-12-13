@@ -193,3 +193,20 @@ export async function deleteTestimonial(id) {
     throw new AppError(404, 'NOT_FOUND', 'Testimoni tidak ditemukan');
   }
 }
+
+export async function updateTestimonialImage(id, imageUrl) {
+  const existing = await query('SELECT id FROM testimonials WHERE id = $1', [id]);
+  if (existing.rows.length === 0) {
+    throw new AppError(404, 'NOT_FOUND', 'Testimoni tidak ditemukan');
+  }
+
+  const { rows } = await query(
+    `UPDATE testimonials
+     SET image_url = $1
+     WHERE id = $2
+     RETURNING ${TESTIMONIAL_SELECT}`,
+    [imageUrl, id]
+  );
+
+  return rows[0];
+}

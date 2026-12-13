@@ -37,13 +37,19 @@ describe('API Explorer Dashboard (/ & /docs)', () => {
     expect(jsRes.status).toBe(200);
     expect(jsRes.headers['content-type']).toContain('application/javascript');
     expect(jsRes.text).toContain('/docs/collection.json');
+    expect(jsRes.text).toContain('formdata');
   });
 
-  it('GET /docs/collection.json returns the 10-folder Postman collection JSON', async () => {
+  it('GET /docs/collection.json returns the 10-folder Postman collection with file upload formdata', async () => {
     const res = await request(app).get('/docs/collection.json');
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('application/json');
     expect(res.body.info.name).toBe('Marching Pose API (v1)');
     expect(res.body.item).toHaveLength(10);
+
+    const authFolder = res.body.item.find((f) => f.name === '02 Auth');
+    const avatarReq = authFolder.item.find((i) => i.name === 'Upload Profile Avatar');
+    expect(avatarReq.request.body.mode).toBe('formdata');
+    expect(avatarReq.request.body.formdata[0]).toMatchObject({ key: 'avatar', type: 'file' });
   });
 });

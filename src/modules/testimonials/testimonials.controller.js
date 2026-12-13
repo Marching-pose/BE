@@ -1,4 +1,5 @@
 import { asyncHandler } from '../../utils/asyncHandler.js';
+import { parseUploadedImage, storeUploadedImage } from '../../utils/imageUpload.js';
 import { sendSuccess } from '../../utils/response.js';
 import * as testimonialsService from './testimonials.service.js';
 
@@ -45,5 +46,22 @@ export const deleteTestimonial = asyncHandler(async (req, res) => {
     status: 200,
     message: 'Testimoni berhasil dihapus',
     data: null,
+  });
+});
+
+export const uploadTestimonialImage = asyncHandler(async (req, res) => {
+  const parsed = await parseUploadedImage(req, {
+    fieldNames: ['image', 'file'],
+  });
+  const imageUrl = await storeUploadedImage({
+    ...parsed,
+    folder: 'testimonials',
+    prefix: `testimonial-${req.params.id}`,
+  });
+  const data = await testimonialsService.updateTestimonialImage(req.params.id, imageUrl);
+  return sendSuccess(res, {
+    status: 200,
+    message: 'Foto testimoni berhasil diperbarui',
+    data,
   });
 });

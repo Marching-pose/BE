@@ -2,11 +2,13 @@ import { Router } from 'express';
 import { authenticate } from '../../middlewares/auth.js';
 import { requireRole } from '../../middlewares/requireRole.js';
 import { validate } from '../../middlewares/validate.js';
+import { uploadBodyParsers } from '../../utils/imageUpload.js';
 import {
   createTestimonial,
   deleteTestimonial,
   listAdminTestimonials,
   updateTestimonial,
+  uploadTestimonialImage,
 } from './testimonials.controller.js';
 import {
   createTestimonialSchema,
@@ -32,6 +34,12 @@ router.patch(
   validate(testimonialIdParamSchema, 'params'),
   validate(updateTestimonialSchema),
   updateTestimonial
+);
+router.post(
+  '/:id/image',
+  validate(testimonialIdParamSchema, 'params'),
+  ...uploadBodyParsers,
+  uploadTestimonialImage
 );
 router.delete('/:id', validate(testimonialIdParamSchema, 'params'), deleteTestimonial);
 
