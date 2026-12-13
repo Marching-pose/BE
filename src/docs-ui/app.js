@@ -16,6 +16,7 @@
   const LONG_TEXT_FIELDS = new Set([
     'message',
     'description',
+    'content',
     'address',
     'shipping_address',
     'note',
@@ -59,7 +60,7 @@
         'Path seperti /products/{{product_id}} atau /orders/{{order_id}} memakai variable yang nilainya bisa diganti satu kali di menu Variables & Auth.',
       bullets: [
         'Klik tombol Variables & Auth di pojok kanan atas (atau klik pill Customer/Admin Token).',
-        'Sesuaikan product_id, order_id, customer_id, category_id, atau payment_id sesuai ID dari hasil response list.',
+        'Sesuaikan product_id, order_id, customer_id, category_id, payment_id, notification_id, atau testimonial_id sesuai ID dari hasil response list.',
         'Klik Simpan. Semua perubahan tersimpan di localStorage browser Anda.',
       ],
       tip: 'Di bawah kolom URL selalu tampil baris URL Terresolusi agar Anda bisa mengecek hasil penggantian {{variable}} sebelum menekan Send.',
@@ -73,7 +74,7 @@
         'Gunakan sidebar untuk mencari endpoint dan menyaring hak akses, lalu ubah parameter atau body sesuai kebutuhan fitur frontend.',
       bullets: [
         'Gunakan kotak pencarian dan tombol filter Public / Customer / Admin di sidebar kiri.',
-        'Tab Params sinkron dua arah dengan query string URL (?page=1&limit=10). Tab Body default memakai Form Field (bisa diubah ke Raw JSON kapan saja).',
+        'Tab Params sinkron dua arah dengan query string URL (?page=1&limit=10). Tab Body memakai Form Field atau Upload File (multipart/form-data) lengkap dengan pratinjau foto untuk endpoint gambar.',
         'Panel Response di bawah menampilkan status HTTP, latency (ms), ukuran payload, headers, serta 15 riwayat request di tab History.',
       ],
       tip: 'Khusus endpoint Export Orders CSV, tombol Download CSV akan muncul otomatis di bar response.',
@@ -769,7 +770,7 @@
     input.type = key === 'email' ? 'email' : 'text';
     input.className = 'input';
     input.value = value == null ? '' : String(value);
-    if (key === 'shipping_province') {
+    if (key === 'shipping_province' || key === 'province') {
       input.setAttribute('list', 'province-suggestions');
     }
     input.addEventListener('input', () => onChange(input.value));
@@ -1171,6 +1172,7 @@
         btn.hidden = isFormData;
       } else {
         btn.hidden = false;
+        btn.textContent = isFormData ? 'Form Data (Upload File)' : 'Form Field';
       }
       const active = (isFormData ? 'form' : state.bodyMode) === btn.dataset.bodyMode;
       btn.classList.toggle('is-active', active);

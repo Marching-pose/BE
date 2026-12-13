@@ -141,12 +141,19 @@ export async function parseUploadedImage(req, { fieldNames = ['file', 'image', '
   return { buffer, mime };
 }
 
+function buildSupabaseAuthHeaders(key) {
+  const headers = { apikey: key };
+  if (!String(key).startsWith('sb_')) {
+    headers.Authorization = `Bearer ${key}`;
+  }
+  return headers;
+}
+
 async function uploadObjectToSupabase(uploadUrl, key, mime, buffer) {
   return fetch(uploadUrl, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${key}`,
-      apikey: key,
+      ...buildSupabaseAuthHeaders(key),
       'x-upsert': 'true',
       'Content-Type': mime,
     },
@@ -158,8 +165,7 @@ async function ensurePublicBucket(baseUrl, bucketName, key) {
   const res = await fetch(`${baseUrl}/storage/v1/bucket`, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${key}`,
-      apikey: key,
+      ...buildSupabaseAuthHeaders(key),
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({

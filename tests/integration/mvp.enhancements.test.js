@@ -95,7 +95,8 @@ describe('FE MVP Gap Enhancements', () => {
       expect(uploadUrl).toMatch(
         /^https:\/\/demo\.supabase\.co\/storage\/v1\/object\/marching-pose-media\/avatars\/user-5-.*\.png$/
       );
-      expect(fetchOpts.headers.Authorization).toBe('Bearer sb_secret_test_key');
+      expect(fetchOpts.headers.apikey).toBe('sb_secret_test_key');
+      expect(fetchOpts.headers.Authorization).toBeUndefined();
       expect(res.body.data.user.avatar_url).toMatch(
         /^https:\/\/demo\.supabase\.co\/storage\/v1\/object\/public\/marching-pose-media\/avatars\/user-5-.*\.png$/
       );
@@ -181,8 +182,9 @@ describe('FE MVP Gap Enhancements', () => {
   });
 
   describe('Admin Product & Testimonial Image Upload (Items 3 & 4)', () => {
-    it('uploads product image to Supabase Storage and returns updated product', async () => {
+    it('uploads product image using legacy JWT service_role key with Bearer and apikey headers', async () => {
       const adminToken = signToken(1, 'admin');
+      env.supabaseStorageKey = 'eyJhbGciOiJIUzI1NiJ9.legacy.jwt';
       mockFetch.mockResolvedValueOnce({ ok: true, status: 200 });
 
       let savedUrl = '';
@@ -217,6 +219,10 @@ describe('FE MVP Gap Enhancements', () => {
         .attach('image', PNG_1X1_BUFFER, { filename: 'snare.png', contentType: 'image/png' });
 
       expect(res.status).toBe(200);
+      expect(mockFetch.mock.calls[0][1].headers.apikey).toBe('eyJhbGciOiJIUzI1NiJ9.legacy.jwt');
+      expect(mockFetch.mock.calls[0][1].headers.Authorization).toBe(
+        'Bearer eyJhbGciOiJIUzI1NiJ9.legacy.jwt'
+      );
       expect(res.body.data.image_url).toMatch(
         /^https:\/\/demo\.supabase\.co\/storage\/v1\/object\/public\/marching-pose-media\/products\/product-1-.*\.png$/
       );
