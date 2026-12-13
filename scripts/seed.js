@@ -8,6 +8,7 @@ import {
   SEED_CUSTOMERS,
   SEED_PRODUCTS,
   SEED_TESTIMONIALS,
+  STORAGE_PUBLIC_BASE,
   generateSyntheticOrders,
   shouldBlockProductionSeed,
   validateSeedAdminEnv,
@@ -43,8 +44,8 @@ async function runSeed() {
     } else {
       const adminHash = await bcrypt.hash(adminConfig.password, env.BCRYPT_ROUNDS);
       const insertedAdmin = await client.query(
-        `INSERT INTO users (name, email, password_hash, phone_wa, institution_name, role)
-         VALUES ($1, $2, $3, $4, $5, 'admin')
+        `INSERT INTO users (name, email, password_hash, phone_wa, institution_name, avatar_url, role)
+         VALUES ($1, $2, $3, $4, $5, $6, 'admin')
          RETURNING id`,
         [
           adminConfig.name,
@@ -52,6 +53,7 @@ async function runSeed() {
           adminHash,
           env.OWNER_WHATSAPP_NUMBER || '081234567890',
           'Marching Pose',
+          `${STORAGE_PUBLIC_BASE}/avatars/owner-marching-pose.jpg`,
         ]
       );
       adminId = insertedAdmin.rows[0].id;
@@ -130,7 +132,7 @@ async function runSeed() {
     const dummyHash = await bcrypt.hash('DummyPass123', env.BCRYPT_ROUNDS);
     for (const cust of SEED_CUSTOMERS) {
       const existingCust = await client.query(
-        'SELECT id, province FROM users WHERE lower(email) = $1',
+        'SELECT id, province, avatar_url FROM users WHERE lower(email) = $1',
         [cust.email]
       );
       let customerId;
@@ -142,10 +144,16 @@ async function runSeed() {
             [cust.province, customerId]
           );
         }
+        if (!existingCust.rows[0].avatar_url && cust.avatar_url) {
+          await client.query(
+            'UPDATE users SET avatar_url = $1 WHERE id = $2 AND avatar_url IS NULL',
+            [cust.avatar_url, customerId]
+          );
+        }
       } else {
         const insCust = await client.query(
-          `INSERT INTO users (name, institution_name, email, password_hash, phone_wa, address, province, role)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, 'customer')
+          `INSERT INTO users (name, institution_name, email, password_hash, phone_wa, address, province, avatar_url, role)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'customer')
            RETURNING id`,
           [
             cust.name,
@@ -155,6 +163,7 @@ async function runSeed() {
             cust.phone_wa,
             cust.address,
             cust.province,
+            cust.avatar_url,
           ]
         );
         customerId = insCust.rows[0].id;

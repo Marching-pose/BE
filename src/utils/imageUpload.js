@@ -178,7 +178,10 @@ async function ensurePublicBucket(baseUrl, bucketName, key) {
   });
 
   if (!res.ok && res.status !== 409) {
-    throw new AppError(502, 'UPSTREAM_ERROR', 'Gagal menyiapkan bucket Supabase Storage');
+    const body = await res.text().catch(() => '');
+    if (!/BucketAlreadyExists|already exists/i.test(body)) {
+      throw new AppError(502, 'UPSTREAM_ERROR', 'Gagal menyiapkan bucket Supabase Storage');
+    }
   }
 }
 
