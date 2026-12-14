@@ -1,5 +1,6 @@
 import { query } from '../../db/pool.js';
 import { AppError } from '../../utils/AppError.js';
+import { buildCsvTemplate, pickColumn } from '../../utils/spreadsheetImport.js';
 
 export function slugify(text) {
   return String(text || '')
@@ -139,4 +140,127 @@ export async function deleteCategory(id) {
     }
     throw err;
   }
+}
+
+export function getCategoriesImportTemplateCsv() {
+  return buildCsvTemplate(['name', 'slug', 'description'], [
+    {
+      name: 'Atribut Mayoret',
+      slug: 'atribut-mayoret',
+      description: 'Tongkat mayoret, selempang, dan topi pertunjukan',
+    },
+  ]);
+}
+
+export async function importCategories(rows, { mode = 'skip', dryRun = false } = {}) {
+  const errors = [];
+  const validEntries = [];
+  const seenSlugs = new Set();
+
+  for (const { rowNumber, values } of rows) {
+    const name = pickColumn(values, ['name', 'nama', 'nama_kategori']);
+    const rawSlug = pickColumn(values, ['slug']);
+    const description = pickColumn(values, ['description', 'deskripsi', 'keterangan']);
+
+    if (!name || name.length < 2 || name.length > 100) {
+      errors.push({
+        row: rowNumber,
+        field: 'name',
+        message: 'Nama kategori wajib diisi (2-100 karakter)',
+      });
+      continue;
+    }
+
+    const resolvedSlug = rawSlug ? slugify(rawSlug) : slugify(name);
+    if (!resolvedSlug || resolvedSlug.length > 120) {
+      errors.push({
+        row: rowNumber,
+        field: 'slug',
+        message: 'Slug kategori tidak valid atau melebihi 120 karakter',
+      });
+      continue;
+    }
+
+    if (description.length > 500) {
+      errors.push({
+        row: rowNumber,
+        field: 'description',
+        message: 'Deskripsi kategori maksimal 500 karakter',
+      });
+      continue;
+    }
+
+    if (seenSlugs.has(resolvedSlug)) {
+      errors.push({
+        row: rowNumber,
+        field: 'slug',
+        message: `Slug kategori duplikat di dalam file (${resolvedSlug})`,
+      });
+      continue;
+    }
+
+    seenSlugs.add(resolvedSlug);
+    validEntries.push({
+      data: {
+        name,
+        slug: resolvedSlug,
+        description: description || null,
+      },
+    });
+  }
+
+  const existingBySlug = new Map();
+  if (validEntries.length > 0) {
+    const existingRes = await query(
+      'SELECT id, slug FROM categories WHERE slug = ANY($1::text[])',
+      [validEntries.map((entry) => entry.data.slug)]
+    );
+    for (const row of existingRes.rows) {
+      existingBySlug.set(row.slug, row);
+    }
+  }
+
+  let created = 0;
+  let updated = 0;
+  let skipped = 0;
+
+  for (const { data } of validEntries) {
+    const existing = existingBySlug.get(data.slug);
+    if (existing) {
+      if (mode === 'skip') {
+        skipped += 1;
+        continue;
+      }
+      if (!dryRun) {
+        await query('UPDATE categories SET name = $1, description = $2 WHERE id = $3', [
+          data.name,
+          data.description,
+          existing.id,
+        ]);
+      }
+      updated += 1;
+      continue;
+    }
+
+    if (!dryRun) {
+      await query('INSERT INTO categories (name, slug, description) VALUES ($1, $2, $3)', [
+        data.name,
+        data.slug,
+        data.description,
+      ]);
+    }
+    created += 1;
+  }
+
+  return {
+    entity: 'categories',
+    mode,
+    dry_run: dryRun,
+    total_rows: rows.length,
+    created,
+    updated,
+    skipped,
+    failed: errors.length,
+    errors,
+  };
 }

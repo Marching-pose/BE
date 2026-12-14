@@ -31,16 +31,17 @@ app.use(
 
 const json100kb = express.json({ limit: '100kb' });
 
-function isImageUploadPath(path) {
+function isMultipartUploadPath(path) {
   return (
     path === '/api/v1/auth/me/avatar' ||
     /^\/api\/v1\/admin\/products\/\d+\/image$/.test(path) ||
-    /^\/api\/v1\/admin\/testimonials\/\d+\/image$/.test(path)
+    /^\/api\/v1\/admin\/testimonials\/\d+\/image$/.test(path) ||
+    /^\/api\/v1\/admin\/(customers|categories|products|testimonials|orders)\/import$/.test(path)
   );
 }
 
 app.use((req, res, next) => {
-  if (isImageUploadPath(req.path)) {
+  if (isMultipartUploadPath(req.path)) {
     return next();
   }
   return json100kb(req, res, next);

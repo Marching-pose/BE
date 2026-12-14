@@ -4,9 +4,21 @@ import { AppError } from '../../utils/AppError.js';
 import { roundMoney } from '../../utils/money.js';
 import { withOrderCodeRetry } from '../../utils/orderCode.js';
 import { buildMeta } from '../../utils/pagination.js';
+import {
+  buildCsvTemplate,
+  normalizeIndoPhoneCell,
+  parseIntCell,
+  parseMoneyCell,
+  pickColumn,
+} from '../../utils/spreadsheetImport.js';
 import { escapeLike } from '../../utils/sql.js';
 import { buildOrderMessage, buildWaUrl, calculateEstimate } from '../../utils/whatsapp.js';
-import { canTransition, computePaymentStatus, recordOrderStatusLog } from './orderStatus.js';
+import {
+  ORDER_STATUSES,
+  canTransition,
+  computePaymentStatus,
+  recordOrderStatusLog,
+} from './orderStatus.js';
 
 const SORT_CLAUSE = {
   newest: 'o.created_at DESC, o.id DESC',
@@ -571,15 +583,16 @@ export async function updateAdminOrderStatus(
     }
 
     const nextAdminNotes = appendAdminNote(order.admin_notes, targetStatus, note);
+    const isCompleted = targetStatus === 'selesai';
     const { rows } = await client.query(
       `UPDATE orders
        SET
          order_status = $1,
          admin_notes = $2,
-         completed_at = CASE WHEN $1 = 'selesai' THEN COALESCE(completed_at, NOW()) ELSE completed_at END
-       WHERE id = $3
+         completed_at = CASE WHEN $3 THEN COALESCE(completed_at, NOW()) ELSE completed_at END
+       WHERE id = $4
        RETURNING *`,
-      [targetStatus, nextAdminNotes, orderId]
+      [targetStatus, nextAdminNotes, isCompleted, orderId]
     );
 
     await recordOrderStatusLog(client, {
@@ -709,4 +722,437 @@ export async function repeatAdminOrder(orderId, adminUser = null) {
       };
     })
   );
+}
+
+const VALID_PAYMENT_SCHEMES = new Set(['dp_50', 'full_payment']);
+const PAID_REQUIRED_STATUSES = new Set(['dalam_produksi', 'siap_kirim', 'selesai']);
+const VALID_ORDER_STATUS_SET = new Set(ORDER_STATUSES);
+
+export function getOrdersImportTemplateCsv() {
+  return buildCsvTemplate(
+    [
+      'customer_email',
+      'order_code',
+      'product_name',
+      'category_name',
+      'quantity',
+      'unit_price',
+      'payment_scheme',
+      'order_status',
+      'paid_amount',
+      'final_total',
+      'recipient_name',
+      'recipient_phone',
+      'shipping_address',
+      'shipping_province',
+      'material_spec',
+      'size_spec',
+      'admin_notes',
+    ],
+    [
+      {
+        customer_email: 'budi@example.test',
+        order_code: '',
+        product_name: 'Snare Drum HTS 14 Inch',
+        category_name: 'Alat Musik',
+        quantity: 4,
+        unit_price: 1850000,
+        payment_scheme: 'dp_50',
+        order_status: 'dalam_produksi',
+        paid_amount: 3700000,
+        final_total: 7400000,
+        recipient_name: 'Budi Santoso',
+        recipient_phone: '081234567890',
+        shipping_address: 'Jl. Menteri Supeno No. 1, Semarang',
+        shipping_province: 'Jawa Tengah',
+        material_spec: 'Stainless steel & kevlar head',
+        size_spec: '14 inch standar',
+        admin_notes: 'DP diterima via transfer BCA',
+      },
+    ]
+  );
+}
+
+function resolveImportOrderCustomer(customerRef, customerById, customerByEmail) {
+  if (!customerRef) {
+    return null;
+  }
+  if (/^\d+$/.test(customerRef)) {
+    return customerById.get(Number.parseInt(customerRef, 10)) ?? null;
+  }
+  return customerByEmail.get(customerRef.trim().toLowerCase()) ?? null;
+}
+
+function resolveImportOrderProduct(productRef, productById, productByName) {
+  if (!productRef) {
+    return null;
+  }
+  if (/^\d+$/.test(productRef)) {
+    return productById.get(Number.parseInt(productRef, 10)) ?? null;
+  }
+  return productByName.get(productRef.trim().toLowerCase()) ?? null;
+}
+
+export async function importAdminOrders(rows, adminUser, { mode = 'skip', dryRun = false } = {}) {
+  const [customersRes, productsRes, existingOrdersRes] = await Promise.all([
+    query(
+      `SELECT id, name, institution_name, lower(email) AS email, phone_wa, address, province, is_active
+       FROM users
+       WHERE role = 'customer'`
+    ),
+    query(
+      `SELECT p.id, p.name, p.base_price, p.default_material, p.default_size_info, c.name AS category_name
+       FROM products p
+       JOIN categories c ON c.id = p.category_id`
+    ),
+    query('SELECT id, upper(order_code) AS order_code FROM orders'),
+  ]);
+
+  const customerById = new Map(customersRes.rows.map((c) => [c.id, c]));
+  const customerByEmail = new Map(customersRes.rows.map((c) => [c.email, c]));
+  const productById = new Map(productsRes.rows.map((p) => [p.id, p]));
+  const productByName = new Map(productsRes.rows.map((p) => [p.name.trim().toLowerCase(), p]));
+  const existingOrderCodes = new Set(existingOrdersRes.rows.map((o) => o.order_code));
+  const seenOrderCodes = new Set();
+
+  const errors = [];
+  let created = 0;
+  let skipped = 0;
+
+  for (const { rowNumber, values } of rows) {
+    const customerRef = pickColumn(values, ['customer_email', 'email_pelanggan', 'email', 'customer_id']);
+    const customer = resolveImportOrderCustomer(customerRef, customerById, customerByEmail);
+    if (!customer) {
+      errors.push({
+        row: rowNumber,
+        field: 'customer_email',
+        message: `Pelanggan "${customerRef || '(kosong)'}" tidak ditemukan`,
+      });
+      continue;
+    }
+    if (!customer.is_active) {
+      errors.push({
+        row: rowNumber,
+        field: 'customer_email',
+        message: `Akun pelanggan ${customer.email} sedang tidak aktif`,
+      });
+      continue;
+    }
+
+    const rawOrderCode = pickColumn(values, ['order_code', 'kode_pesanan']).toUpperCase();
+    if (rawOrderCode) {
+      if (rawOrderCode.length > 30) {
+        errors.push({
+          row: rowNumber,
+          field: 'order_code',
+          message: 'Kode pesanan maksimal 30 karakter',
+        });
+        continue;
+      }
+      if (seenOrderCodes.has(rawOrderCode)) {
+        errors.push({
+          row: rowNumber,
+          field: 'order_code',
+          message: `Kode pesanan duplikat dalam file (${rawOrderCode})`,
+        });
+        continue;
+      }
+      seenOrderCodes.add(rawOrderCode);
+      if (existingOrderCodes.has(rawOrderCode)) {
+        skipped += 1;
+        continue;
+      }
+    }
+
+    const productRef = pickColumn(values, ['product_name', 'nama_produk', 'produk', 'product_id']);
+    if (!productRef || productRef.length < 2) {
+      errors.push({
+        row: rowNumber,
+        field: 'product_name',
+        message: 'Nama atau ID produk wajib diisi',
+      });
+      continue;
+    }
+
+    const matchedProduct = resolveImportOrderProduct(productRef, productById, productByName);
+    if (/^\d+$/.test(productRef) && !matchedProduct) {
+      errors.push({
+        row: rowNumber,
+        field: 'product_name',
+        message: `Produk ID ${productRef} tidak ditemukan`,
+      });
+      continue;
+    }
+
+    const quantity = parseIntCell(pickColumn(values, ['quantity', 'qty', 'jumlah']));
+    if (Number.isNaN(quantity) || quantity === null || quantity < 1 || quantity > 10000) {
+      errors.push({
+        row: rowNumber,
+        field: 'quantity',
+        message: 'Jumlah item harus bilangan bulat 1 sampai 10000',
+      });
+      continue;
+    }
+
+    const unitPriceRaw = pickColumn(values, ['unit_price', 'harga_satuan', 'harga']);
+    let unitPrice = parseMoneyCell(unitPriceRaw);
+    if (unitPrice === null && matchedProduct?.base_price !== null && matchedProduct?.base_price !== undefined) {
+      unitPrice = roundMoney(matchedProduct.base_price);
+    }
+    if (unitPrice === null || Number.isNaN(unitPrice)) {
+      errors.push({
+        row: rowNumber,
+        field: 'unit_price',
+        message: 'Harga satuan wajib diisi dengan angka >= 0',
+      });
+      continue;
+    }
+
+    const paymentSchemeRaw = pickColumn(values, ['payment_scheme', 'skema_pembayaran']).toLowerCase();
+    const paymentScheme = paymentSchemeRaw || 'dp_50';
+    if (!VALID_PAYMENT_SCHEMES.has(paymentScheme)) {
+      errors.push({
+        row: rowNumber,
+        field: 'payment_scheme',
+        message: 'Skema pembayaran harus dp_50 atau full_payment',
+      });
+      continue;
+    }
+
+    const orderStatusRaw = pickColumn(values, ['order_status', 'status_pesanan', 'status']).toLowerCase();
+    const orderStatus = orderStatusRaw || 'menunggu_dp';
+    if (!VALID_ORDER_STATUS_SET.has(orderStatus)) {
+      errors.push({
+        row: rowNumber,
+        field: 'order_status',
+        message: `Status pesanan "${orderStatus}" tidak valid`,
+      });
+      continue;
+    }
+
+    const paidAmountRaw = pickColumn(values, ['paid_amount', 'jumlah_dibayar', 'sudah_dibayar', 'pembayaran']);
+    const paidAmount = paidAmountRaw ? parseMoneyCell(paidAmountRaw) : 0;
+    if (Number.isNaN(paidAmount)) {
+      errors.push({
+        row: rowNumber,
+        field: 'paid_amount',
+        message: 'Jumlah dibayar harus berupa angka >= 0',
+      });
+      continue;
+    }
+
+    const subtotal = roundMoney(unitPrice * quantity);
+    const finalTotalRaw = pickColumn(values, ['final_total', 'total_final', 'total']);
+    const finalTotal = finalTotalRaw ? parseMoneyCell(finalTotalRaw) : subtotal;
+    if (Number.isNaN(finalTotal)) {
+      errors.push({
+        row: rowNumber,
+        field: 'final_total',
+        message: 'Total final harus berupa angka >= 0',
+      });
+      continue;
+    }
+
+    if (paidAmount > finalTotal) {
+      errors.push({
+        row: rowNumber,
+        field: 'paid_amount',
+        message: 'Jumlah dibayar tidak boleh melebihi final_total',
+      });
+      continue;
+    }
+
+    if (PAID_REQUIRED_STATUSES.has(orderStatus) && paidAmount <= 0) {
+      errors.push({
+        row: rowNumber,
+        field: 'paid_amount',
+        message: `Status "${orderStatus}" membutuhkan paid_amount > 0`,
+      });
+      continue;
+    }
+
+    const recipientName = pickColumn(values, ['recipient_name', 'nama_penerima']) || customer.name;
+    const recipientPhoneRaw = pickColumn(values, [
+      'recipient_phone',
+      'telepon_penerima',
+      'no_wa_penerima',
+    ]);
+    const recipientPhone = recipientPhoneRaw
+      ? normalizeIndoPhoneCell(recipientPhoneRaw)
+      : customer.phone_wa;
+    if (!recipientPhone) {
+      errors.push({
+        row: rowNumber,
+        field: 'recipient_phone',
+        message: 'Nomor telepon penerima tidak valid',
+      });
+      continue;
+    }
+
+    const shippingAddress =
+      pickColumn(values, ['shipping_address', 'alamat_pengiriman']) ||
+      customer.address ||
+      'Alamat pengiriman belum dilengkapi';
+    const shippingProvince =
+      pickColumn(values, ['shipping_province', 'provinsi_pengiriman']) ||
+      customer.province ||
+      null;
+
+    const categoryName =
+      pickColumn(values, ['category_name', 'kategori']) ||
+      (matchedProduct ? matchedProduct.category_name : 'Custom');
+    const materialSpec =
+      pickColumn(values, ['material_spec', 'bahan']) ||
+      (matchedProduct ? matchedProduct.default_material : null);
+    const sizeSpec =
+      pickColumn(values, ['size_spec', 'ukuran']) ||
+      (matchedProduct ? matchedProduct.default_size_info : null);
+    const customerNotes = pickColumn(values, ['customer_notes', 'catatan_pelanggan']) || null;
+    const adminNotes = pickColumn(values, ['admin_notes', 'catatan_admin']) || null;
+
+    if (dryRun) {
+      created += 1;
+      continue;
+    }
+
+    const estimatedDpAmount =
+      paymentScheme === 'dp_50' ? roundMoney(finalTotal * 0.5) : 0;
+    const paymentStatus = computePaymentStatus(paidAmount, finalTotal);
+    const itemSnapshot = [
+      {
+        product_id: matchedProduct ? matchedProduct.id : null,
+        product_name_snapshot: matchedProduct ? matchedProduct.name : productRef,
+        category_name_snapshot: categoryName,
+        quantity,
+        material_spec: materialSpec || null,
+        size_spec: sizeSpec || null,
+        customer_notes: customerNotes,
+        unit_price_snapshot: unitPrice,
+        subtotal_snapshot: subtotal,
+      },
+    ];
+
+    const persistOrder = async (orderCode) =>
+      withTransaction(async (client) => {
+        const waMessage = buildOrderMessage({
+          order: {
+            order_code: orderCode,
+            recipient_name: recipientName,
+            recipient_phone: recipientPhone,
+            shipping_address: shippingAddress,
+            shipping_province: shippingProvince,
+            payment_scheme: paymentScheme,
+            estimated_total: finalTotal,
+            estimated_dp_amount: estimatedDpAmount,
+          },
+          items: itemSnapshot,
+          customer,
+        });
+
+        const isCompleted = orderStatus === 'selesai';
+        const orderRes = await client.query(
+          `INSERT INTO orders (
+             order_code,
+             customer_id,
+             recipient_name,
+             recipient_phone,
+             shipping_address,
+             shipping_province,
+             payment_scheme,
+             estimated_total,
+             estimated_dp_amount,
+             final_total,
+             paid_amount,
+             payment_status,
+             order_status,
+             completed_at,
+             wa_message_template,
+             admin_notes,
+             confirmed_by_admin_id
+           )
+           VALUES (
+             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+             CASE WHEN $14 THEN NOW() ELSE NULL END,
+             $15, $16, $17
+           )
+           RETURNING id, order_code`,
+          [
+            orderCode,
+            customer.id,
+            recipientName,
+            recipientPhone,
+            shippingAddress,
+            shippingProvince,
+            paymentScheme,
+            finalTotal,
+            estimatedDpAmount,
+            finalTotal,
+            paidAmount,
+            paymentStatus,
+            orderStatus,
+            isCompleted,
+            waMessage,
+            adminNotes,
+            adminUser?.id ?? null,
+          ]
+        );
+
+        const createdOrder = orderRes.rows[0];
+        await insertOrderItems(client, createdOrder.id, itemSnapshot);
+
+        if (paidAmount > 0) {
+          const paymentType = paidAmount >= finalTotal ? 'pelunasan' : 'dp';
+          await client.query(
+            `INSERT INTO payments (
+               order_id,
+               amount,
+               payment_type,
+               method,
+               note,
+               recorded_by_admin_id
+             )
+             VALUES ($1, $2, $3, $4, $5, $6)`,
+            [
+              createdOrder.id,
+              paidAmount,
+              paymentType,
+              'import_excel',
+              'Pembayaran awal tercatat saat import pesanan',
+              adminUser?.id ?? null,
+            ]
+          );
+        }
+
+        await recordOrderStatusLog(client, {
+          orderId: createdOrder.id,
+          fromStatus: null,
+          toStatus: orderStatus,
+          note: 'Import pesanan dari spreadsheet',
+          changedByUserId: adminUser?.id ?? null,
+        });
+
+        return createdOrder;
+      });
+
+    if (rawOrderCode) {
+      await persistOrder(rawOrderCode);
+      existingOrderCodes.add(rawOrderCode);
+    } else {
+      const insertedOrder = await withOrderCodeRetry(persistOrder);
+      existingOrderCodes.add(insertedOrder.order_code);
+    }
+    created += 1;
+  }
+
+  return {
+    entity: 'orders',
+    mode,
+    dry_run: dryRun,
+    total_rows: rows.length,
+    created,
+    updated: 0,
+    skipped,
+    failed: errors.length,
+    errors,
+  };
 }

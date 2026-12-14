@@ -1,5 +1,6 @@
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { sendSuccess } from '../../utils/response.js';
+import { parseSpreadsheetUpload } from '../../utils/spreadsheetImport.js';
 import * as categoriesService from './categories.service.js';
 
 export const listCategories = asyncHandler(async (_req, res) => {
@@ -35,5 +36,30 @@ export const deleteCategory = asyncHandler(async (req, res) => {
     status: 200,
     message: 'Kategori berhasil dihapus',
     data: null,
+  });
+});
+
+export const downloadCategoryImportTemplate = asyncHandler(async (_req, res) => {
+  const csv = categoriesService.getCategoriesImportTemplateCsv();
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="template-import-categories.csv"');
+  return res.status(200).send(csv);
+});
+
+export const importCategoriesController = asyncHandler(async (req, res) => {
+  const parsed = await parseSpreadsheetUpload(req);
+  const data = await categoriesService.importCategories(parsed.rows, {
+    mode: req.query.mode,
+    dryRun: req.query.dry_run,
+  });
+  return sendSuccess(res, {
+    status: 200,
+    message: data.dry_run
+      ? 'Simulasi import kategori selesai'
+      : 'Import kategori berhasil diproses',
+    data: {
+      format: parsed.format,
+      ...data,
+    },
   });
 });

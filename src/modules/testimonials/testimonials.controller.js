@@ -1,6 +1,7 @@
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { parseUploadedImage, storeUploadedImage } from '../../utils/imageUpload.js';
 import { sendSuccess } from '../../utils/response.js';
+import { parseSpreadsheetUpload } from '../../utils/spreadsheetImport.js';
 import * as testimonialsService from './testimonials.service.js';
 
 export const listTestimonials = asyncHandler(async (req, res) => {
@@ -63,5 +64,30 @@ export const uploadTestimonialImage = asyncHandler(async (req, res) => {
     status: 200,
     message: 'Foto testimoni berhasil diperbarui',
     data,
+  });
+});
+
+export const downloadTestimonialImportTemplate = asyncHandler(async (_req, res) => {
+  const csv = testimonialsService.getTestimonialsImportTemplateCsv();
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="template-import-testimonials.csv"');
+  return res.status(200).send(csv);
+});
+
+export const importTestimonialsController = asyncHandler(async (req, res) => {
+  const parsed = await parseSpreadsheetUpload(req);
+  const data = await testimonialsService.importTestimonials(parsed.rows, {
+    mode: req.query.mode,
+    dryRun: req.query.dry_run,
+  });
+  return sendSuccess(res, {
+    status: 200,
+    message: data.dry_run
+      ? 'Simulasi import testimoni selesai'
+      : 'Import testimoni berhasil diproses',
+    data: {
+      format: parsed.format,
+      ...data,
+    },
   });
 });

@@ -348,33 +348,68 @@ describe('Admin Orders & Status API', () => {
     it('transitions siap_kirim -> selesai with completed_at and note, and rejects invalid/unpaid transitions', async () => {
       const adminToken = signToken(1, 'admin');
 
-      mockQuery.mockResolvedValueOnce({ rows: [adminUser] });
-      mockWithTransaction.mockImplementationOnce(async (fn) =>
-        fn({
-          query: vi
-            .fn()
-            .mockResolvedValueOnce({
-              rows: [{ id: 12, order_status: 'siap_kirim', paid_amount: 5000000, admin_notes: null }],
-            })
-            .mockResolvedValueOnce({
-              rows: [
-                {
-                  id: 12,
-                  order_status: 'selesai',
-                  completed_at: '2026-12-10T06:00:00.000Z',
-                  admin_notes: '[2026-12-10 13:00 WIB | selesai] Sudah diterima',
-                },
-              ],
-            })
-            .mockResolvedValueOnce({ rows: [] }),
+      const finishClientQuery = vi
+        .fn()
+        .mockResolvedValueOnce({
+          rows: [{ id: 12, order_status: 'siap_kirim', paid_amount: 5000000, admin_notes: null }],
         })
-      );
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              id: 12,
+              order_status: 'selesai',
+              completed_at: '2026-12-10T06:00:00.000Z',
+              admin_notes: '[2026-12-10 13:00 WIB | selesai] Sudah diterima',
+            },
+          ],
+        })
+        .mockResolvedValueOnce({ rows: [] });
+
+      mockQuery.mockResolvedValueOnce({ rows: [adminUser] });
+      mockWithTransaction.mockImplementationOnce(async (fn) => fn({ query: finishClientQuery }));
       const finishRes = await request(app)
         .patch('/api/v1/admin/orders/12/status')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ order_status: 'selesai', note: 'Sudah diterima' });
       expect(finishRes.status).toBe(200);
       expect(finishRes.body.data.completed_at).toBeTruthy();
+
+      const [updateSql, updateParams] = finishClientQuery.mock.calls[1];
+      expect(updateSql).not.toContain('CASE WHEN $1');
+      expect(updateSql).toContain('CASE WHEN $3');
+      expect(updateSql).toContain('WHERE id = $4');
+      expect(updateParams).toEqual([
+        'selesai',
+        expect.stringContaining('Sudah diterima'),
+        true,
+        12,
+      ]);
+
+      const prodClientQuery = vi
+        .fn()
+        .mockResolvedValueOnce({
+          rows: [{ id: 12, order_status: 'menunggu_dp', paid_amount: 5000000, admin_notes: null }],
+        })
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              id: 12,
+              order_status: 'dalam_produksi',
+              completed_at: null,
+            },
+          ],
+        })
+        .mockResolvedValueOnce({ rows: [] });
+
+      mockQuery.mockResolvedValueOnce({ rows: [adminUser] });
+      mockWithTransaction.mockImplementationOnce(async (fn) => fn({ query: prodClientQuery }));
+      const prodRes = await request(app)
+        .patch('/api/v1/admin/orders/12/status')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ order_status: 'dalam_produksi' });
+      expect(prodRes.status).toBe(200);
+      expect(prodClientQuery.mock.calls[1][1]).toEqual(['dalam_produksi', null, false, 12]);
+      expect(prodClientQuery.mock.calls[2][0]).toContain('INSERT INTO order_status_logs');
 
       mockQuery.mockResolvedValueOnce({ rows: [adminUser] });
       mockWithTransaction.mockImplementationOnce(async (fn) =>

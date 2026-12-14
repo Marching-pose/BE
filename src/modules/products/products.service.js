@@ -1,6 +1,13 @@
 import { query } from '../../db/pool.js';
 import { AppError } from '../../utils/AppError.js';
+import { isHttpOrRelativeImageUrl } from '../../utils/imageUpload.js';
 import { buildMeta } from '../../utils/pagination.js';
+import {
+  buildCsvTemplate,
+  parseBooleanCell,
+  parseMoneyCell,
+  pickColumn,
+} from '../../utils/spreadsheetImport.js';
 import { escapeLike } from '../../utils/sql.js';
 
 const SORT_CLAUSE = {
@@ -244,4 +251,258 @@ export async function deleteProduct(id) {
   }
 
   await query('DELETE FROM products WHERE id = $1', [id]);
+}
+
+export function getProductsImportTemplateCsv() {
+  return buildCsvTemplate(
+    [
+      'category',
+      'name',
+      'description',
+      'base_price',
+      'default_material',
+      'default_size_info',
+      'image_url',
+      'is_available',
+    ],
+    [
+      {
+        category: 'alat-musik',
+        name: 'Marching Bell 27 Keys',
+        description: 'Glockenspiel marching aluminium ringan dengan carrier',
+        base_price: 1650000,
+        default_material: 'Aluminium alloy & rangka besi',
+        default_size_info: '27 nada standar kompetisi',
+        image_url: '',
+        is_available: 'true',
+      },
+    ]
+  );
+}
+
+function resolveCategoryLookup(categoryRaw, categoriesById, categoriesBySlug, categoriesByName) {
+  const cleaned = String(categoryRaw ?? '').trim();
+  if (!cleaned) {
+    return null;
+  }
+  if (/^\d+$/.test(cleaned)) {
+    const byId = categoriesById.get(Number.parseInt(cleaned, 10));
+    if (byId) {
+      return byId;
+    }
+  }
+  const lower = cleaned.toLowerCase();
+  return categoriesBySlug.get(lower) || categoriesByName.get(lower) || null;
+}
+
+export async function importProducts(rows, { mode = 'skip', dryRun = false } = {}) {
+  const { rows: categoryRows } = await query('SELECT id, name, slug FROM categories');
+  const categoriesById = new Map(categoryRows.map((c) => [c.id, c]));
+  const categoriesBySlug = new Map(categoryRows.map((c) => [c.slug.toLowerCase(), c]));
+  const categoriesByName = new Map(categoryRows.map((c) => [c.name.trim().toLowerCase(), c]));
+
+  const errors = [];
+  const validEntries = [];
+  const seenKeys = new Set();
+
+  for (const { rowNumber, values } of rows) {
+    const categoryRaw = pickColumn(values, [
+      'category',
+      'category_slug',
+      'category_name',
+      'category_id',
+      'kategori',
+    ]);
+    const matchedCategory = resolveCategoryLookup(
+      categoryRaw,
+      categoriesById,
+      categoriesBySlug,
+      categoriesByName
+    );
+    if (!matchedCategory) {
+      errors.push({
+        row: rowNumber,
+        field: 'category',
+        message: `Kategori "${categoryRaw || '(kosong)'}" tidak ditemukan (gunakan slug, nama, atau ID kategori)`,
+      });
+      continue;
+    }
+
+    const name = pickColumn(values, ['name', 'nama', 'nama_produk']);
+    if (!name || name.length < 2 || name.length > 150) {
+      errors.push({
+        row: rowNumber,
+        field: 'name',
+        message: 'Nama produk wajib diisi (2-150 karakter)',
+      });
+      continue;
+    }
+
+    const description = pickColumn(values, ['description', 'deskripsi']);
+    if (description.length > 2000) {
+      errors.push({
+        row: rowNumber,
+        field: 'description',
+        message: 'Deskripsi produk maksimal 2000 karakter',
+      });
+      continue;
+    }
+
+    const basePriceRaw = pickColumn(values, ['base_price', 'harga', 'harga_dasar', 'price']);
+    const basePrice = parseMoneyCell(basePriceRaw);
+    if (Number.isNaN(basePrice)) {
+      errors.push({
+        row: rowNumber,
+        field: 'base_price',
+        message: 'Harga dasar tidak valid (harus angka >= 0)',
+      });
+      continue;
+    }
+
+    const defaultMaterial = pickColumn(values, ['default_material', 'bahan', 'material']);
+    const defaultSizeInfo = pickColumn(values, ['default_size_info', 'ukuran', 'size']);
+    if (defaultMaterial.length > 120 || defaultSizeInfo.length > 120) {
+      errors.push({
+        row: rowNumber,
+        field: 'default_material',
+        message: 'Bahan dan ukuran maksimal 120 karakter',
+      });
+      continue;
+    }
+
+    const imageUrl = pickColumn(values, ['image_url', 'foto', 'gambar']);
+    if (imageUrl && !isHttpOrRelativeImageUrl(imageUrl)) {
+      errors.push({
+        row: rowNumber,
+        field: 'image_url',
+        message: 'Format image_url harus http(s) atau path diawali "/"',
+      });
+      continue;
+    }
+
+    const isAvailable = parseBooleanCell(
+      pickColumn(values, ['is_available', 'tersedia', 'aktif', 'available']),
+      true
+    );
+    if (isAvailable === null) {
+      errors.push({
+        row: rowNumber,
+        field: 'is_available',
+        message: 'Nilai is_available harus true/false atau ya/tidak',
+      });
+      continue;
+    }
+
+    const dedupKey = `${matchedCategory.id}::${name.toLowerCase()}`;
+    if (seenKeys.has(dedupKey)) {
+      errors.push({
+        row: rowNumber,
+        field: 'name',
+        message: `Produk duplikat dalam file (${name})`,
+      });
+      continue;
+    }
+
+    seenKeys.add(dedupKey);
+    validEntries.push({
+      dedupKey,
+      data: {
+        category_id: matchedCategory.id,
+        name,
+        description: description || null,
+        base_price: basePrice,
+        default_material: defaultMaterial || null,
+        default_size_info: defaultSizeInfo || null,
+        image_url: imageUrl || null,
+        is_available: isAvailable,
+      },
+    });
+  }
+
+  const existingByKey = new Map();
+  if (validEntries.length > 0) {
+    const existingRes = await query('SELECT id, category_id, lower(name) AS lower_name FROM products');
+    for (const row of existingRes.rows) {
+      existingByKey.set(`${row.category_id}::${row.lower_name}`, row);
+    }
+  }
+
+  let created = 0;
+  let updated = 0;
+  let skipped = 0;
+
+  for (const { dedupKey, data } of validEntries) {
+    const existing = existingByKey.get(dedupKey);
+    if (existing) {
+      if (mode === 'skip') {
+        skipped += 1;
+        continue;
+      }
+      if (!dryRun) {
+        await query(
+          `UPDATE products
+           SET
+             name = $1,
+             description = $2,
+             base_price = $3,
+             default_material = $4,
+             default_size_info = $5,
+             image_url = COALESCE($6, image_url),
+             is_available = $7
+           WHERE id = $8`,
+          [
+            data.name,
+            data.description,
+            data.base_price,
+            data.default_material,
+            data.default_size_info,
+            data.image_url,
+            data.is_available,
+            existing.id,
+          ]
+        );
+      }
+      updated += 1;
+      continue;
+    }
+
+    if (!dryRun) {
+      await query(
+        `INSERT INTO products (
+           category_id,
+           name,
+           description,
+           base_price,
+           default_material,
+           default_size_info,
+           image_url,
+           is_available
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          data.category_id,
+          data.name,
+          data.description,
+          data.base_price,
+          data.default_material,
+          data.default_size_info,
+          data.image_url,
+          data.is_available,
+        ]
+      );
+    }
+    created += 1;
+  }
+
+  return {
+    entity: 'products',
+    mode,
+    dry_run: dryRun,
+    total_rows: rows.length,
+    created,
+    updated,
+    skipped,
+    failed: errors.length,
+    errors,
+  };
 }

@@ -937,7 +937,7 @@
         const input = document.createElement('input');
         input.id = fieldId;
         input.type = 'file';
-        input.accept = 'image/jpeg,image/png,image/webp';
+        input.accept = field.accept || 'image/jpeg,image/png,image/webp';
         input.className = 'file-input';
 
         input.addEventListener('change', () => {
@@ -947,6 +947,11 @@
           renderCodeSnippet();
 
           if (!chosen) {
+            renderBodyForm();
+            return;
+          }
+
+          if (!String(chosen.type || '').startsWith('image/')) {
             renderBodyForm();
             return;
           }
@@ -982,7 +987,7 @@
           nameEl.textContent = field.file.name;
           const sizeEl = document.createElement('span');
           sizeEl.className = 'metric-text';
-          sizeEl.textContent = `${formatBytes(field.file.size)} (${field.file.type || 'image'})`;
+          sizeEl.textContent = `${formatBytes(field.file.size)} (${field.file.type || 'file'})`;
           meta.append(nameEl, sizeEl);
 
           const clearBtn = document.createElement('button');
@@ -1939,6 +1944,7 @@
               key: entry.key || 'file',
               type: entry.type === 'file' ? 'file' : 'text',
               value: entry.value || '',
+              accept: entry.accept || '',
               description: entry.description || '',
             }))
           : [];

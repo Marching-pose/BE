@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authenticate } from '../../middlewares/auth.js';
 import { requireRole } from '../../middlewares/requireRole.js';
 import { validate } from '../../middlewares/validate.js';
+import { importBodyParsers, importQuerySchema } from '../../utils/spreadsheetImport.js';
 import {
   listOrderPayments,
   recordOrderPayment,
@@ -9,7 +10,9 @@ import {
 import { createPaymentSchema } from '../payments/payments.schema.js';
 import {
   createAdminOrder,
+  downloadOrderImportTemplate,
   getAdminOrderDetail,
+  importAdminOrdersController,
   listAdminOrders,
   repeatAdminOrder,
   updateAdminOrder,
@@ -29,6 +32,13 @@ router.use(authenticate, requireRole('admin'));
 
 router.get('/', validate(listAdminOrdersQuerySchema, 'query'), listAdminOrders);
 router.post('/', validate(adminCreateOrderSchema), createAdminOrder);
+router.get('/import/template', downloadOrderImportTemplate);
+router.post(
+  '/import',
+  validate(importQuerySchema, 'query'),
+  ...importBodyParsers,
+  importAdminOrdersController
+);
 router.get('/:id', validate(orderIdParamSchema, 'params'), getAdminOrderDetail);
 router.patch(
   '/:id',

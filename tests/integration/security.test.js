@@ -52,6 +52,8 @@ describe('Security Hardening & Access Control Matrix', () => {
       ['get', '/api/v1/orders'],
       ['get', '/api/v1/orders/summary'],
       ['get', '/api/v1/admin/customers'],
+      ['get', '/api/v1/admin/customers/import/template'],
+      ['post', '/api/v1/admin/customers/import'],
       ['get', '/api/v1/admin/orders'],
       ['get', '/api/v1/admin/notifications'],
       ['get', '/api/v1/admin/testimonials'],
@@ -76,6 +78,8 @@ describe('Security Hardening & Access Control Matrix', () => {
 
     const adminEndpoints = [
       ['get', '/api/v1/admin/customers'],
+      ['get', '/api/v1/admin/customers/import/template'],
+      ['post', '/api/v1/admin/customers/import'],
       ['post', '/api/v1/admin/categories'],
       ['post', '/api/v1/admin/products'],
       ['get', '/api/v1/admin/orders'],

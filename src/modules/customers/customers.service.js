@@ -4,6 +4,12 @@ import { env } from '../../config/env.js';
 import { query } from '../../db/pool.js';
 import { AppError } from '../../utils/AppError.js';
 import { buildMeta } from '../../utils/pagination.js';
+import {
+  buildCsvTemplate,
+  normalizeIndoPhoneCell,
+  parseBooleanCell,
+  pickColumn,
+} from '../../utils/spreadsheetImport.js';
 import { escapeLike } from '../../utils/sql.js';
 
 const SORT_CLAUSE = {
@@ -235,4 +241,235 @@ export async function updateCustomer(id, input) {
     }
     throw err;
   }
+}
+
+const CUSTOMER_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CUSTOMER_PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,72}$/;
+const CUSTOMER_IMPORT_HEADERS = [
+  'name',
+  'email',
+  'phone_wa',
+  'institution_name',
+  'address',
+  'province',
+  'is_active',
+];
+
+export function getCustomersImportTemplateCsv() {
+  return buildCsvTemplate(CUSTOMER_IMPORT_HEADERS, [
+    {
+      name: 'Budi Santoso',
+      email: 'budi.sman1@example.com',
+      phone_wa: '081234567890',
+      institution_name: 'SMAN 1 Semarang',
+      address: 'Jl. Menteri Supeno No. 1, Semarang',
+      province: 'Jawa Tengah',
+      is_active: 'true',
+    },
+  ]);
+}
+
+function validateCustomerImportRow(rowNumber, values) {
+  const name = pickColumn(values, ['name', 'nama', 'nama_lengkap', 'nama_pelanggan']);
+  const emailRaw = pickColumn(values, ['email', 'alamat_email']);
+  const phoneRaw = pickColumn(values, [
+    'phone_wa',
+    'no_wa',
+    'whatsapp',
+    'no_hp',
+    'telepon',
+    'phone',
+  ]);
+  const institutionName = pickColumn(values, [
+    'institution_name',
+    'instansi',
+    'nama_instansi',
+    'sekolah',
+    'unit',
+    'organisasi',
+  ]);
+  const address = pickColumn(values, ['address', 'alamat']);
+  const province = pickColumn(values, ['province', 'provinsi']);
+  const passwordRaw = pickColumn(values, ['password', 'kata_sandi']);
+  const isActiveRaw = pickColumn(values, ['is_active', 'aktif', 'status']);
+
+  if (!name || name.length < 2 || name.length > 120) {
+    return { row: rowNumber, field: 'name', message: 'Nama pelanggan wajib diisi (2-120 karakter)' };
+  }
+
+  const email = emailRaw.trim().toLowerCase();
+  if (!email || email.length > 150 || !CUSTOMER_EMAIL_REGEX.test(email)) {
+    return { row: rowNumber, field: 'email', message: 'Format email tidak valid atau melebihi 150 karakter' };
+  }
+
+  const phoneWa = normalizeIndoPhoneCell(phoneRaw);
+  if (!phoneWa) {
+    return { row: rowNumber, field: 'phone_wa', message: 'Nomor WhatsApp Indonesia tidak valid' };
+  }
+
+  if (institutionName.length > 150) {
+    return { row: rowNumber, field: 'institution_name', message: 'Nama instansi maksimal 150 karakter' };
+  }
+  if (address.length > 500) {
+    return { row: rowNumber, field: 'address', message: 'Alamat maksimal 500 karakter' };
+  }
+  if (province.length > 100) {
+    return { row: rowNumber, field: 'province', message: 'Provinsi maksimal 100 karakter' };
+  }
+  if (passwordRaw && !CUSTOMER_PASSWORD_REGEX.test(passwordRaw)) {
+    return {
+      row: rowNumber,
+      field: 'password',
+      message: 'Password minimal 8 karakter dan wajib mengandung huruf dan angka',
+    };
+  }
+
+  const isActive = parseBooleanCell(isActiveRaw, true);
+  if (isActive === null) {
+    return { row: rowNumber, field: 'is_active', message: 'Nilai is_active harus true/false atau ya/tidak' };
+  }
+
+  return {
+    data: {
+      name,
+      email,
+      phone_wa: phoneWa,
+      institution_name: institutionName || null,
+      address: address || null,
+      province: province || null,
+      password: passwordRaw || null,
+      is_active: isActive,
+    },
+  };
+}
+
+export async function importCustomers(rows, { mode = 'skip', dryRun = false } = {}) {
+  const errors = [];
+  const validEntries = [];
+  const seenEmails = new Set();
+
+  for (const { rowNumber, values } of rows) {
+    const validated = validateCustomerImportRow(rowNumber, values);
+    if (!validated.data) {
+      errors.push(validated);
+      continue;
+    }
+
+    if (seenEmails.has(validated.data.email)) {
+      errors.push({
+        row: rowNumber,
+        field: 'email',
+        message: `Email duplikat di dalam file (${validated.data.email})`,
+      });
+      continue;
+    }
+
+    seenEmails.add(validated.data.email);
+    validEntries.push({ rowNumber, data: validated.data });
+  }
+
+  const existingByEmail = new Map();
+  if (validEntries.length > 0) {
+    const emails = validEntries.map((entry) => entry.data.email);
+    const existingRes = await query(
+      `SELECT id, lower(email) AS email, role
+       FROM users
+       WHERE lower(email) = ANY($1::text[])`,
+      [emails]
+    );
+    for (const row of existingRes.rows) {
+      existingByEmail.set(row.email, row);
+    }
+  }
+
+  let created = 0;
+  let updated = 0;
+  let skipped = 0;
+  const createdAccounts = [];
+
+  for (const { rowNumber, data } of validEntries) {
+    const existing = existingByEmail.get(data.email);
+    if (existing) {
+      if (existing.role !== 'customer') {
+        errors.push({
+          row: rowNumber,
+          field: 'email',
+          message: `Email ${data.email} terdaftar sebagai admin dan tidak dapat ditimpa`,
+        });
+        continue;
+      }
+      if (mode === 'skip') {
+        skipped += 1;
+        continue;
+      }
+
+      if (!dryRun) {
+        await query(
+          `UPDATE users
+           SET
+             name = $1,
+             phone_wa = $2,
+             institution_name = $3,
+             address = $4,
+             province = $5,
+             is_active = $6
+           WHERE id = $7 AND role = 'customer'`,
+          [
+            data.name,
+            data.phone_wa,
+            data.institution_name,
+            data.address,
+            data.province,
+            data.is_active,
+            existing.id,
+          ]
+        );
+      }
+      updated += 1;
+      continue;
+    }
+
+    if (!dryRun) {
+      const temporaryPassword = data.password ? null : generateTemporaryPassword();
+      const plainPassword = data.password || temporaryPassword;
+      const passwordHash = await bcrypt.hash(plainPassword, env.BCRYPT_ROUNDS);
+
+      await query(
+        `INSERT INTO users (name, email, password_hash, phone_wa, institution_name, address, province, role, is_active)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'customer', $8)`,
+        [
+          data.name,
+          data.email,
+          passwordHash,
+          data.phone_wa,
+          data.institution_name,
+          data.address,
+          data.province,
+          data.is_active,
+        ]
+      );
+
+      if (temporaryPassword) {
+        createdAccounts.push({
+          row: rowNumber,
+          email: data.email,
+          temporary_password: temporaryPassword,
+        });
+      }
+    }
+    created += 1;
+  }
+
+  return {
+    entity: 'customers',
+    mode,
+    dry_run: dryRun,
+    total_rows: rows.length,
+    created,
+    updated,
+    skipped,
+    failed: errors.length,
+    errors,
+    created_accounts: createdAccounts,
+  };
 }
