@@ -44,7 +44,7 @@ describe('Admin Bulk Import (Excel .xlsx & CSV)', () => {
       ['/api/v1/admin/categories/import/template', 'name,slug,description'],
       ['/api/v1/admin/products/import/template', 'category,name,description'],
       ['/api/v1/admin/testimonials/import/template', 'author_name,author_role,institution_name'],
-      ['/api/v1/admin/orders/import/template', 'customer_email,order_code,product_name'],
+      ['/api/v1/admin/orders/import/template', 'order_code,order_date,customer_name'],
     ];
 
     for (const [path, expectedHeader] of paths) {
@@ -263,10 +263,12 @@ describe('Admin Bulk Import (Excel .xlsx & CSV)', () => {
           },
         ],
       })
+      .mockResolvedValueOnce({ rows: [{ id: 1, name: 'Alat Musik', slug: 'alat-musik' }] })
       .mockResolvedValueOnce({
         rows: [
           {
             id: 1,
+            category_id: 1,
             name: 'Snare Drum 14"',
             base_price: 1500000,
             default_material: 'Stainless steel',
@@ -294,10 +296,95 @@ describe('Admin Bulk Import (Excel .xlsx & CSV)', () => {
       total_rows: 2,
       created: 1,
       failed: 1,
+      payments_created: 1,
     });
     expect(res.body.data.errors[0]).toMatchObject({ row: 3, field: 'paid_amount' });
-    expect(clientQuery.mock.calls[0][1][13]).toBe(true); // isCompleted -> completed_at = NOW()
+    expect(clientQuery.mock.calls[0][1][14]).toBe(true); // isCompleted -> completed_at populated
     expect(clientQuery.mock.calls[2][0]).toContain('INSERT INTO payments');
+    expect(clientQuery.mock.calls[2][1][3]).toBe('transfer');
     expect(clientQuery.mock.calls[3][0]).toContain('INSERT INTO order_status_logs');
+  });
+
+  it('imports all-in-one historical sales CSV (data_asli.csv format) syncing customer, category, product, order, payment & logs', async () => {
+    const adminToken = signToken(1, 'admin');
+    const csv = [
+      'ID_Pesanan,Tanggal,Nama_Pelanggan,Kategori_Pelanggan,Alamat,No_HP,Kategori_Produk,Item_Pesanan,Jumlah,Detail_Custom,Harga_Satuan,Total_Harga,Status_Pembayaran,Keterangan_Order,Momen_Kebutuhan,Wilayah,Sumber_Data',
+      'MP-2025-001,2025-01-03,Siti Aminah (TK ABA Karangkajen),Sekolah TK,"Jl. Sisingamangaraja No. 45, Yogyakarta",0812-2345-XXXX,Kostum & Atribut Tim,Baju Seragam Drumband,17,"Ukuran TK, Biru-Kuning",168000,2856000,Lunas,Baru,Inventaris,D.I. Yogyakarta,Asli',
+      'MP-2025-002,2025-01-07,Siti Aminah (TK ABA Karangkajen),Sekolah TK,"Jl. Sisingamangaraja No. 45, Yogyakarta",0812-2345-XXXX,Kostum & Atribut Tim,Topi / Shako Drumband,16,"Ukuran TK, Biru-Kuning",48000,768000,Lunas,Repeat Order,Inventaris,D.I. Yogyakarta,Asli',
+    ].join('\n');
+
+    const clientQuery = vi
+      .fn()
+      // 1 new customer
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: 77,
+            name: 'Siti Aminah',
+            institution_name: 'TK ABA Karangkajen',
+            email: 'siti-aminah-tk-aba-karangkajen@import.marchingpose.local',
+            phone_wa: '0812-2345-XXXX',
+            address: 'Jl. Sisingamangaraja No. 45, Yogyakarta',
+            province: 'D.I. Yogyakarta',
+          },
+        ],
+      })
+      // 1 new category
+      .mockResolvedValueOnce({ rows: [{ id: 12, name: 'Kostum & Atribut Tim', slug: 'kostum-atribut-tim' }] })
+      // 2 new products
+      .mockResolvedValueOnce({ rows: [{ id: 51, name: 'Baju Seragam Drumband' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 52, name: 'Topi / Shako Drumband' }] })
+      // Order 1 + item + payment + log
+      .mockResolvedValueOnce({ rows: [{ id: 501, order_code: 'MP-2025-001' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 601 }] })
+      .mockResolvedValueOnce({ rows: [{ id: 701 }] })
+      .mockResolvedValueOnce({ rows: [] })
+      // Order 2 + item + payment + log
+      .mockResolvedValueOnce({ rows: [{ id: 502, order_code: 'MP-2025-002' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 602 }] })
+      .mockResolvedValueOnce({ rows: [{ id: 702 }] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    mockQuery
+      .mockResolvedValueOnce({ rows: [adminUser] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    mockWithTransaction.mockImplementationOnce(async (fn) => fn({ query: clientQuery }));
+
+    const res = await request(app)
+      .post('/api/v1/admin/orders/import')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .attach('file', Buffer.from(csv, 'utf8'), {
+        filename: 'data_asli.csv',
+        contentType: 'text/csv',
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({
+      format: 'csv',
+      entity: 'orders',
+      total_rows: 2,
+      created: 2,
+      skipped: 0,
+      failed: 0,
+      customers_created: 1,
+      categories_created: 1,
+      products_created: 2,
+      payments_created: 2,
+    });
+
+    // Verify historical date preserved on orders, payments, and repeat link on Order 2
+    const order1Params = clientQuery.mock.calls[4][1];
+    expect(order1Params[0]).toBe('MP-2025-001');
+    expect(order1Params[13]).toBe('selesai');
+    expect(order1Params[15]).toBe('2025-01-03T12:00:00+07:00');
+    const order2Params = clientQuery.mock.calls[8][1];
+    expect(order2Params[2]).toBe(501); // repeated_from_order_id -> Order 1
+    expect(order2Params[15]).toBe('2025-01-07T12:00:00+07:00');
+    expect(clientQuery.mock.calls[6][1][3]).toBe('transfer');
+    expect(clientQuery.mock.calls[6][1][4]).toBe('2025-01-03T12:00:00+07:00');
   });
 });

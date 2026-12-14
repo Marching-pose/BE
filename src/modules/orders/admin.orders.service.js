@@ -1,18 +1,22 @@
+import crypto from 'node:crypto';
+import bcrypt from 'bcryptjs';
 import { env } from '../../config/env.js';
 import { query, withTransaction } from '../../db/pool.js';
 import { AppError } from '../../utils/AppError.js';
 import { roundMoney } from '../../utils/money.js';
-import { withOrderCodeRetry } from '../../utils/orderCode.js';
+import { generateOrderCode, withOrderCodeRetry } from '../../utils/orderCode.js';
 import { buildMeta } from '../../utils/pagination.js';
 import {
   buildCsvTemplate,
   normalizeIndoPhoneCell,
+  parseDateCell,
   parseIntCell,
   parseMoneyCell,
   pickColumn,
 } from '../../utils/spreadsheetImport.js';
 import { escapeLike } from '../../utils/sql.js';
 import { buildOrderMessage, buildWaUrl, calculateEstimate } from '../../utils/whatsapp.js';
+import { slugify } from '../categories/categories.service.js';
 import {
   ORDER_STATUSES,
   canTransition,
@@ -70,11 +74,26 @@ function formatAdminOrderSummary(row) {
   };
 }
 
-async function insertOrderItems(client, orderId, items) {
+async function insertOrderItems(client, orderId, items, createdAt = null) {
   const inserted = [];
-  for (const item of items) {
-    const res = await client.query(
-      `INSERT INTO order_items (
+  const hasTimestamp = Boolean(createdAt);
+  const sql = hasTimestamp
+    ? `INSERT INTO order_items (
+         order_id,
+         product_id,
+         product_name_snapshot,
+         category_name_snapshot,
+         quantity,
+         customer_notes,
+         material_spec,
+         size_spec,
+         unit_price_snapshot,
+         subtotal_snapshot,
+         created_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       RETURNING *`
+    : `INSERT INTO order_items (
          order_id,
          product_id,
          product_name_snapshot,
@@ -87,20 +106,25 @@ async function insertOrderItems(client, orderId, items) {
          subtotal_snapshot
        )
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-       RETURNING *`,
-      [
-        orderId,
-        item.product_id,
-        item.product_name_snapshot,
-        item.category_name_snapshot,
-        item.quantity,
-        item.customer_notes,
-        item.material_spec,
-        item.size_spec,
-        item.unit_price_snapshot,
-        item.subtotal_snapshot,
-      ]
-    );
+       RETURNING *`;
+
+  for (const item of items) {
+    const params = [
+      orderId,
+      item.product_id,
+      item.product_name_snapshot,
+      item.category_name_snapshot,
+      item.quantity,
+      item.customer_notes,
+      item.material_spec,
+      item.size_spec,
+      item.unit_price_snapshot,
+      item.subtotal_snapshot,
+    ];
+    if (hasTimestamp) {
+      params.push(createdAt);
+    }
+    const res = await client.query(sql, params);
     inserted.push(res.rows[0]);
   }
   return inserted;
@@ -725,52 +749,105 @@ export async function repeatAdminOrder(orderId, adminUser = null) {
 }
 
 const VALID_PAYMENT_SCHEMES = new Set(['dp_50', 'full_payment']);
+const VALID_PAYMENT_METHODS = new Set(['transfer', 'tunai', 'qris', 'lainnya']);
 const PAID_REQUIRED_STATUSES = new Set(['dalam_produksi', 'siap_kirim', 'selesai']);
 const VALID_ORDER_STATUS_SET = new Set(ORDER_STATUSES);
 
 export function getOrdersImportTemplateCsv() {
   return buildCsvTemplate(
     [
-      'customer_email',
       'order_code',
-      'product_name',
-      'category_name',
-      'quantity',
-      'unit_price',
-      'payment_scheme',
-      'order_status',
-      'paid_amount',
-      'final_total',
-      'recipient_name',
+      'order_date',
+      'customer_name',
+      'customer_email',
+      'customer_category',
       'recipient_phone',
       'shipping_address',
       'shipping_province',
-      'material_spec',
-      'size_spec',
+      'category_name',
+      'product_name',
+      'quantity',
+      'unit_price',
+      'final_total',
+      'payment_scheme',
+      'payment_status',
+      'order_status',
+      'paid_amount',
+      'detail_custom',
       'admin_notes',
     ],
     [
       {
+        order_code: 'MP-2026-101',
+        order_date: '2026-07-15',
+        customer_name: 'Budi Santoso (SMAN 1 Semarang)',
         customer_email: 'budi@example.test',
-        order_code: '',
-        product_name: 'Snare Drum HTS 14 Inch',
-        category_name: 'Alat Musik',
-        quantity: 4,
-        unit_price: 1850000,
-        payment_scheme: 'dp_50',
-        order_status: 'dalam_produksi',
-        paid_amount: 3700000,
-        final_total: 7400000,
-        recipient_name: 'Budi Santoso',
+        customer_category: 'Sekolah SMA',
         recipient_phone: '081234567890',
         shipping_address: 'Jl. Menteri Supeno No. 1, Semarang',
         shipping_province: 'Jawa Tengah',
-        material_spec: 'Stainless steel & kevlar head',
-        size_spec: '14 inch standar',
+        category_name: 'Alat Musik Perkusi',
+        product_name: 'Snare Drum HTS 14 Inch',
+        quantity: 4,
+        unit_price: 1850000,
+        final_total: 7400000,
+        payment_scheme: 'dp_50',
+        payment_status: 'dp_paid',
+        order_status: 'dalam_produksi',
+        paid_amount: 3700000,
+        detail_custom: 'Warna biru metalik logo sekolah',
         admin_notes: 'DP diterima via transfer BCA',
       },
     ]
   );
+}
+
+function parseCustomerLabel(rawName, rawCategory = '') {
+  const cleaned = String(rawName ?? '').trim();
+  const parenMatch = cleaned.match(/^(.+?)\s*\((.+)\)$/);
+  if (parenMatch) {
+    return {
+      name: parenMatch[1].trim().slice(0, 120),
+      institutionName: parenMatch[2].trim().slice(0, 150) || null,
+    };
+  }
+  return {
+    name: cleaned.slice(0, 120),
+    institutionName: String(rawCategory ?? '').trim().slice(0, 150) || null,
+  };
+}
+
+function normalizeImportCustomerKey(name, institutionName = '') {
+  return `${String(name ?? '').trim().toLowerCase()}::${String(institutionName ?? '').trim().toLowerCase()}`;
+}
+
+function buildInternalImportEmail(rawName, usedEmails) {
+  const localBase = slugify(rawName).slice(0, 60) || 'pelanggan';
+  const domain = 'import.marchingpose.local';
+  let candidate = `${localBase}@${domain}`;
+  let suffix = 2;
+  while (usedEmails.has(candidate)) {
+    candidate = `${localBase.slice(0, 52)}-${suffix}@${domain}`;
+    suffix += 1;
+  }
+  usedEmails.add(candidate);
+  return candidate;
+}
+
+function normalizeHistoricalPhone(rawPhone) {
+  const cleaned = String(rawPhone ?? '').trim();
+  if (!cleaned) {
+    return '-';
+  }
+  const normalized = normalizeIndoPhoneCell(cleaned);
+  if (normalized) {
+    return normalized.slice(0, 25);
+  }
+  // Allow masked historical phone numbers such as "0812-2345-XXXX" from legacy sales sheets.
+  if (cleaned.length >= 6 && /^[0-9X+\-\s()]+$/i.test(cleaned) && /[0-9]/.test(cleaned)) {
+    return cleaned.slice(0, 25);
+  }
+  return null;
 }
 
 function resolveImportOrderCustomer(customerRef, customerById, customerByEmail) {
@@ -793,62 +870,129 @@ function resolveImportOrderProduct(productRef, productById, productByName) {
   return productByName.get(productRef.trim().toLowerCase()) ?? null;
 }
 
+function inferStatusAndPaymentDefaults(rawPaymentStatus, rawOrderStatus, rawPaymentScheme, rawPaidAmount, finalTotal) {
+  const payHint = String(rawPaymentStatus ?? '').trim().toLowerCase();
+  let inferredOrderStatus = rawOrderStatus;
+  let inferredScheme = rawPaymentScheme;
+  let paidAmount = rawPaidAmount;
+
+  if (payHint === 'lunas' || payHint === 'paid') {
+    inferredOrderStatus = inferredOrderStatus || 'selesai';
+    inferredScheme = inferredScheme || 'full_payment';
+    if (paidAmount === null) {
+      paidAmount = finalTotal;
+    }
+  } else if (payHint === 'dp' || payHint === 'dp_paid' || payHint === 'uang muka') {
+    inferredOrderStatus = inferredOrderStatus || 'dalam_produksi';
+    inferredScheme = inferredScheme || 'dp_50';
+    if (paidAmount === null) {
+      paidAmount = roundMoney(finalTotal * 0.5);
+    }
+  } else if (payHint === 'belum lunas' || payHint === 'belum bayar' || payHint === 'unpaid') {
+    inferredOrderStatus = inferredOrderStatus || 'menunggu_dp';
+    if (paidAmount === null) {
+      paidAmount = 0;
+    }
+  } else if (payHint) {
+    return { error: { field: 'payment_status', message: `Status pembayaran "${rawPaymentStatus}" tidak dikenali` } };
+  }
+
+  return {
+    orderStatus: (inferredOrderStatus || 'menunggu_dp').toLowerCase(),
+    paymentScheme: (inferredScheme || 'dp_50').toLowerCase(),
+    paidAmount: paidAmount ?? 0,
+  };
+}
+
+function buildImportAdminNotes({
+  explicitNotes,
+  customerCategory,
+  orderNoteType,
+  needMoment,
+  dataSource,
+}) {
+  const parts = [];
+  if (explicitNotes) {
+    parts.push(explicitNotes);
+  }
+  const metaTags = [
+    customerCategory ? `Segmen: ${customerCategory}` : null,
+    orderNoteType ? `Jenis Order: ${orderNoteType}` : null,
+    needMoment ? `Kebutuhan: ${needMoment}` : null,
+    dataSource ? `Sumber: ${dataSource}` : null,
+  ].filter(Boolean);
+  if (metaTags.length > 0) {
+    parts.push(metaTags.join(' | '));
+  }
+  return parts.length > 0 ? parts.join('\n') : null;
+}
+
+function generateUniqueImportOrderCode(existingOrderCodes, orderTimestamp) {
+  const dateObj = orderTimestamp ? new Date(orderTimestamp) : new Date();
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const candidate = generateOrderCode(dateObj);
+    if (!existingOrderCodes.has(candidate)) {
+      existingOrderCodes.add(candidate);
+      return candidate;
+    }
+  }
+  throw new AppError(500, 'INTERNAL_ERROR', 'Gagal membuat kode pesanan unik');
+}
+
 export async function importAdminOrders(rows, adminUser, { mode = 'skip', dryRun = false } = {}) {
-  const [customersRes, productsRes, existingOrdersRes] = await Promise.all([
+  const [customersRes, categoriesRes, productsRes, existingOrdersRes] = await Promise.all([
     query(
       `SELECT id, name, institution_name, lower(email) AS email, phone_wa, address, province, is_active
        FROM users
        WHERE role = 'customer'`
     ),
+    query('SELECT id, name, slug FROM categories'),
     query(
-      `SELECT p.id, p.name, p.base_price, p.default_material, p.default_size_info, c.name AS category_name
+      `SELECT p.id, p.name, p.category_id, p.base_price, p.default_material, p.default_size_info, c.name AS category_name
        FROM products p
        JOIN categories c ON c.id = p.category_id`
     ),
-    query('SELECT id, upper(order_code) AS order_code FROM orders'),
+    query('SELECT id, customer_id, upper(order_code) AS order_code FROM orders ORDER BY id ASC'),
   ]);
 
   const customerById = new Map(customersRes.rows.map((c) => [c.id, c]));
   const customerByEmail = new Map(customersRes.rows.map((c) => [c.email, c]));
+  const customerByLabelKey = new Map();
+  const customerByNameOnly = new Map();
+  const usedEmails = new Set(customersRes.rows.map((c) => c.email));
+  for (const c of customersRes.rows) {
+    customerByLabelKey.set(normalizeImportCustomerKey(c.name, c.institution_name), c);
+    if (!customerByNameOnly.has(c.name.trim().toLowerCase())) {
+      customerByNameOnly.set(c.name.trim().toLowerCase(), c);
+    }
+  }
+
+  const categoryBySlug = new Map(categoriesRes.rows.map((c) => [c.slug.toLowerCase(), c]));
+  const categoryByName = new Map(categoriesRes.rows.map((c) => [c.name.trim().toLowerCase(), c]));
   const productById = new Map(productsRes.rows.map((p) => [p.id, p]));
   const productByName = new Map(productsRes.rows.map((p) => [p.name.trim().toLowerCase(), p]));
-  const existingOrderCodes = new Set(existingOrdersRes.rows.map((o) => o.order_code));
-  const seenOrderCodes = new Set();
 
+  const existingOrderCodes = new Set(existingOrdersRes.rows.map((o) => o.order_code));
+  const lastOrderIdByCustomerId = new Map();
+  for (const o of existingOrdersRes.rows) {
+    if (o.customer_id) {
+      lastOrderIdByCustomerId.set(o.customer_id, o.id);
+    }
+  }
+
+  const seenOrderCodes = new Set();
+  const plannedCustomers = new Map();
+  const plannedCategories = new Map();
+  const plannedProducts = new Map();
+  const preparedRows = [];
   const errors = [];
-  let created = 0;
   let skipped = 0;
 
   for (const { rowNumber, values } of rows) {
-    const customerRef = pickColumn(values, ['customer_email', 'email_pelanggan', 'email', 'customer_id']);
-    const customer = resolveImportOrderCustomer(customerRef, customerById, customerByEmail);
-    if (!customer) {
-      errors.push({
-        row: rowNumber,
-        field: 'customer_email',
-        message: `Pelanggan "${customerRef || '(kosong)'}" tidak ditemukan`,
-      });
-      continue;
-    }
-    if (!customer.is_active) {
-      errors.push({
-        row: rowNumber,
-        field: 'customer_email',
-        message: `Akun pelanggan ${customer.email} sedang tidak aktif`,
-      });
-      continue;
-    }
-
-    const rawOrderCode = pickColumn(values, ['order_code', 'kode_pesanan']).toUpperCase();
+    const rawOrderCode = pickColumn(values, ['order_code', 'kode_pesanan', 'id_pesanan'])
+      .toUpperCase()
+      .slice(0, 40);
     if (rawOrderCode) {
-      if (rawOrderCode.length > 30) {
-        errors.push({
-          row: rowNumber,
-          field: 'order_code',
-          message: 'Kode pesanan maksimal 30 karakter',
-        });
-        continue;
-      }
       if (seenOrderCodes.has(rawOrderCode)) {
         errors.push({
           row: rowNumber,
@@ -864,7 +1008,113 @@ export async function importAdminOrders(rows, adminUser, { mode = 'skip', dryRun
       }
     }
 
-    const productRef = pickColumn(values, ['product_name', 'nama_produk', 'produk', 'product_id']);
+    const orderDateRaw = pickColumn(values, ['order_date', 'tanggal', 'tanggal_pesanan', 'created_at']);
+    let orderTimestamp = null;
+    if (orderDateRaw) {
+      const parsedDate = parseDateCell(orderDateRaw);
+      if (!parsedDate) {
+        errors.push({
+          row: rowNumber,
+          field: 'order_date',
+          message: `Format tanggal "${orderDateRaw}" tidak valid (gunakan YYYY-MM-DD)`,
+        });
+        continue;
+      }
+      orderTimestamp = `${parsedDate}T12:00:00+07:00`;
+    }
+
+    const customerRef = pickColumn(values, ['customer_email', 'email_pelanggan', 'email', 'customer_id']);
+    const customerNameRaw = pickColumn(values, [
+      'customer_name',
+      'nama_pelanggan',
+      'pelanggan',
+      'nama_konsumen',
+    ]);
+    const customerCategory = pickColumn(values, ['customer_category', 'kategori_pelanggan']);
+    const rawPhoneInput = pickColumn(values, [
+      'recipient_phone',
+      'telepon_penerima',
+      'no_wa_penerima',
+      'no_hp',
+      'phone_wa',
+      'no_wa',
+      'telepon',
+    ]);
+    const rawAddressInput = pickColumn(values, ['shipping_address', 'alamat_pengiriman', 'alamat']);
+    const rawProvinceInput = pickColumn(values, [
+      'shipping_province',
+      'provinsi_pengiriman',
+      'wilayah',
+      'provinsi',
+    ]);
+
+    let resolvedCustomer = resolveImportOrderCustomer(customerRef, customerById, customerByEmail);
+    let customerPlanKey = null;
+
+    if (!resolvedCustomer && customerNameRaw) {
+      const parsedLabel = parseCustomerLabel(customerNameRaw, customerCategory);
+      const labelKey = normalizeImportCustomerKey(parsedLabel.name, parsedLabel.institutionName);
+      resolvedCustomer =
+        customerByLabelKey.get(labelKey) ||
+        customerByNameOnly.get(customerNameRaw.trim().toLowerCase()) ||
+        null;
+
+      if (!resolvedCustomer) {
+        if (!plannedCustomers.has(labelKey)) {
+          const autoPhone = normalizeHistoricalPhone(rawPhoneInput);
+          if (!autoPhone) {
+            errors.push({
+              row: rowNumber,
+              field: 'recipient_phone',
+              message: `Format nomor telepon "${rawPhoneInput}" tidak valid`,
+            });
+            continue;
+          }
+          const email =
+            customerRef && !/^\d+$/.test(customerRef)
+              ? customerRef.trim().toLowerCase()
+              : buildInternalImportEmail(customerNameRaw, usedEmails);
+
+          plannedCustomers.set(labelKey, {
+            key: labelKey,
+            name: parsedLabel.name,
+            institution_name: parsedLabel.institutionName,
+            email,
+            phone_wa: autoPhone,
+            address: rawAddressInput || null,
+            province: rawProvinceInput || null,
+            created_at: orderTimestamp || new Date().toISOString(),
+          });
+        }
+        customerPlanKey = labelKey;
+      }
+    }
+
+    if (!resolvedCustomer && !customerPlanKey) {
+      errors.push({
+        row: rowNumber,
+        field: customerRef ? 'customer_email' : 'customer_name',
+        message: `Pelanggan "${customerRef || customerNameRaw || '(kosong)'}" tidak ditemukan`,
+      });
+      continue;
+    }
+
+    if (resolvedCustomer && !resolvedCustomer.is_active) {
+      errors.push({
+        row: rowNumber,
+        field: 'customer_email',
+        message: `Akun pelanggan ${resolvedCustomer.email} sedang tidak aktif`,
+      });
+      continue;
+    }
+
+    const productRef = pickColumn(values, [
+      'product_name',
+      'item_pesanan',
+      'nama_produk',
+      'produk',
+      'product_id',
+    ]);
     if (!productRef || productRef.length < 2) {
       errors.push({
         row: rowNumber,
@@ -874,6 +1124,7 @@ export async function importAdminOrders(rows, adminUser, { mode = 'skip', dryRun
       continue;
     }
 
+    const categoryRaw = pickColumn(values, ['category_name', 'kategori_produk', 'kategori']);
     const matchedProduct = resolveImportOrderProduct(productRef, productById, productByName);
     if (/^\d+$/.test(productRef) && !matchedProduct) {
       errors.push({
@@ -896,7 +1147,11 @@ export async function importAdminOrders(rows, adminUser, { mode = 'skip', dryRun
 
     const unitPriceRaw = pickColumn(values, ['unit_price', 'harga_satuan', 'harga']);
     let unitPrice = parseMoneyCell(unitPriceRaw);
-    if (unitPrice === null && matchedProduct?.base_price !== null && matchedProduct?.base_price !== undefined) {
+    if (
+      unitPrice === null &&
+      matchedProduct?.base_price !== null &&
+      matchedProduct?.base_price !== undefined
+    ) {
       unitPrice = roundMoney(matchedProduct.base_price);
     }
     if (unitPrice === null || Number.isNaN(unitPrice)) {
@@ -908,41 +1163,8 @@ export async function importAdminOrders(rows, adminUser, { mode = 'skip', dryRun
       continue;
     }
 
-    const paymentSchemeRaw = pickColumn(values, ['payment_scheme', 'skema_pembayaran']).toLowerCase();
-    const paymentScheme = paymentSchemeRaw || 'dp_50';
-    if (!VALID_PAYMENT_SCHEMES.has(paymentScheme)) {
-      errors.push({
-        row: rowNumber,
-        field: 'payment_scheme',
-        message: 'Skema pembayaran harus dp_50 atau full_payment',
-      });
-      continue;
-    }
-
-    const orderStatusRaw = pickColumn(values, ['order_status', 'status_pesanan', 'status']).toLowerCase();
-    const orderStatus = orderStatusRaw || 'menunggu_dp';
-    if (!VALID_ORDER_STATUS_SET.has(orderStatus)) {
-      errors.push({
-        row: rowNumber,
-        field: 'order_status',
-        message: `Status pesanan "${orderStatus}" tidak valid`,
-      });
-      continue;
-    }
-
-    const paidAmountRaw = pickColumn(values, ['paid_amount', 'jumlah_dibayar', 'sudah_dibayar', 'pembayaran']);
-    const paidAmount = paidAmountRaw ? parseMoneyCell(paidAmountRaw) : 0;
-    if (Number.isNaN(paidAmount)) {
-      errors.push({
-        row: rowNumber,
-        field: 'paid_amount',
-        message: 'Jumlah dibayar harus berupa angka >= 0',
-      });
-      continue;
-    }
-
     const subtotal = roundMoney(unitPrice * quantity);
-    const finalTotalRaw = pickColumn(values, ['final_total', 'total_final', 'total']);
+    const finalTotalRaw = pickColumn(values, ['final_total', 'total_final', 'total_harga', 'total']);
     const finalTotal = finalTotalRaw ? parseMoneyCell(finalTotalRaw) : subtotal;
     if (Number.isNaN(finalTotal)) {
       errors.push({
@@ -953,6 +1175,46 @@ export async function importAdminOrders(rows, adminUser, { mode = 'skip', dryRun
       continue;
     }
 
+    const paidAmountRaw = pickColumn(values, ['paid_amount', 'jumlah_dibayar', 'sudah_dibayar', 'pembayaran']);
+    const parsedPaidAmount = paidAmountRaw ? parseMoneyCell(paidAmountRaw) : null;
+    if (parsedPaidAmount !== null && Number.isNaN(parsedPaidAmount)) {
+      errors.push({
+        row: rowNumber,
+        field: 'paid_amount',
+        message: 'Jumlah dibayar harus berupa angka >= 0',
+      });
+      continue;
+    }
+
+    const inferred = inferStatusAndPaymentDefaults(
+      pickColumn(values, ['payment_status', 'status_pembayaran']),
+      pickColumn(values, ['order_status', 'status_pesanan', 'status']),
+      pickColumn(values, ['payment_scheme', 'skema_pembayaran']),
+      parsedPaidAmount,
+      finalTotal
+    );
+    if (inferred.error) {
+      errors.push({ row: rowNumber, ...inferred.error });
+      continue;
+    }
+
+    const { orderStatus, paymentScheme, paidAmount } = inferred;
+    if (!VALID_PAYMENT_SCHEMES.has(paymentScheme)) {
+      errors.push({
+        row: rowNumber,
+        field: 'payment_scheme',
+        message: 'Skema pembayaran harus dp_50 atau full_payment',
+      });
+      continue;
+    }
+    if (!VALID_ORDER_STATUS_SET.has(orderStatus)) {
+      errors.push({
+        row: rowNumber,
+        field: 'order_status',
+        message: `Status pesanan "${orderStatus}" tidak valid`,
+      });
+      continue;
+    }
     if (paidAmount > finalTotal) {
       errors.push({
         row: rowNumber,
@@ -961,7 +1223,6 @@ export async function importAdminOrders(rows, adminUser, { mode = 'skip', dryRun
       });
       continue;
     }
-
     if (PAID_REQUIRED_STATUSES.has(orderStatus) && paidAmount <= 0) {
       errors.push({
         row: rowNumber,
@@ -971,15 +1232,24 @@ export async function importAdminOrders(rows, adminUser, { mode = 'skip', dryRun
       continue;
     }
 
-    const recipientName = pickColumn(values, ['recipient_name', 'nama_penerima']) || customer.name;
-    const recipientPhoneRaw = pickColumn(values, [
-      'recipient_phone',
-      'telepon_penerima',
-      'no_wa_penerima',
-    ]);
-    const recipientPhone = recipientPhoneRaw
-      ? normalizeIndoPhoneCell(recipientPhoneRaw)
-      : customer.phone_wa;
+    const paymentMethodRaw = pickColumn(values, ['payment_method', 'metode_pembayaran']).toLowerCase();
+    const paymentMethod = paymentMethodRaw || 'transfer';
+    if (!VALID_PAYMENT_METHODS.has(paymentMethod)) {
+      errors.push({
+        row: rowNumber,
+        field: 'payment_method',
+        message: 'Metode pembayaran harus transfer, tunai, qris, atau lainnya',
+      });
+      continue;
+    }
+
+    const fallbackCustomer = resolvedCustomer || plannedCustomers.get(customerPlanKey);
+    const recipientName = (
+      pickColumn(values, ['recipient_name', 'nama_penerima']) || fallbackCustomer.name
+    ).slice(0, 120);
+    const recipientPhone = rawPhoneInput
+      ? normalizeHistoricalPhone(rawPhoneInput)
+      : fallbackCustomer.phone_wa;
     if (!recipientPhone) {
       errors.push({
         row: rowNumber,
@@ -990,70 +1260,246 @@ export async function importAdminOrders(rows, adminUser, { mode = 'skip', dryRun
     }
 
     const shippingAddress =
-      pickColumn(values, ['shipping_address', 'alamat_pengiriman']) ||
-      customer.address ||
-      'Alamat pengiriman belum dilengkapi';
-    const shippingProvince =
-      pickColumn(values, ['shipping_province', 'provinsi_pengiriman']) ||
-      customer.province ||
-      null;
+      rawAddressInput || fallbackCustomer.address || 'Alamat pengiriman belum dilengkapi';
+    const shippingProvince = (rawProvinceInput || fallbackCustomer.province || '').slice(0, 100) || null;
 
-    const categoryName =
-      pickColumn(values, ['category_name', 'kategori']) ||
-      (matchedProduct ? matchedProduct.category_name : 'Custom');
+    // Auto-plan category & product when Kategori_Produk is explicitly supplied on sales import.
+    let categoryPlanKey = null;
+    let resolvedCategory = null;
+    let productPlanKey = null;
+    const truncatedProductName = productRef.trim().slice(0, 150);
+
+    if (categoryRaw) {
+      const catSlug = slugify(categoryRaw).slice(0, 120) || 'kategori-lainnya';
+      const catLower = categoryRaw.trim().toLowerCase();
+      resolvedCategory = categoryBySlug.get(catSlug) || categoryByName.get(catLower) || null;
+      if (!resolvedCategory && !plannedCategories.has(catSlug)) {
+        plannedCategories.set(catSlug, {
+          slug: catSlug,
+          name: categoryRaw.trim().slice(0, 100),
+        });
+      }
+      if (!resolvedCategory) {
+        categoryPlanKey = catSlug;
+      }
+
+      if (!matchedProduct) {
+        const prodKey = truncatedProductName.toLowerCase();
+        if (!plannedProducts.has(prodKey)) {
+          plannedProducts.set(prodKey, {
+            key: prodKey,
+            name: truncatedProductName,
+            categoryId: resolvedCategory ? resolvedCategory.id : null,
+            categorySlug: categoryPlanKey,
+            basePrice: unitPrice,
+          });
+        }
+        productPlanKey = prodKey;
+      }
+    }
+
+    const categorySnapshot = (
+      categoryRaw || (matchedProduct ? matchedProduct.category_name : 'Custom')
+    ).slice(0, 100);
+    const detailCustom = pickColumn(values, [
+      'customer_notes',
+      'detail_custom',
+      'catatan_pelanggan',
+      'spesifikasi',
+    ]);
     const materialSpec =
       pickColumn(values, ['material_spec', 'bahan']) ||
       (matchedProduct ? matchedProduct.default_material : null);
     const sizeSpec =
       pickColumn(values, ['size_spec', 'ukuran']) ||
       (matchedProduct ? matchedProduct.default_size_info : null);
-    const customerNotes = pickColumn(values, ['customer_notes', 'catatan_pelanggan']) || null;
-    const adminNotes = pickColumn(values, ['admin_notes', 'catatan_admin']) || null;
 
-    if (dryRun) {
-      created += 1;
-      continue;
-    }
+    const orderNoteType = pickColumn(values, ['keterangan_order']);
+    const needMoment = pickColumn(values, ['momen_kebutuhan']);
+    const dataSource = pickColumn(values, ['sumber_data']);
+    const adminNotes = buildImportAdminNotes({
+      explicitNotes: pickColumn(values, ['admin_notes', 'catatan_admin']),
+      customerCategory,
+      orderNoteType,
+      needMoment,
+      dataSource,
+    });
 
-    const estimatedDpAmount =
-      paymentScheme === 'dp_50' ? roundMoney(finalTotal * 0.5) : 0;
-    const paymentStatus = computePaymentStatus(paidAmount, finalTotal);
-    const itemSnapshot = [
-      {
-        product_id: matchedProduct ? matchedProduct.id : null,
-        product_name_snapshot: matchedProduct ? matchedProduct.name : productRef,
-        category_name_snapshot: categoryName,
-        quantity,
-        material_spec: materialSpec || null,
-        size_spec: sizeSpec || null,
-        customer_notes: customerNotes,
-        unit_price_snapshot: unitPrice,
-        subtotal_snapshot: subtotal,
-      },
-    ];
+    preparedRows.push({
+      rawOrderCode,
+      orderTimestamp,
+      resolvedCustomer,
+      customerPlanKey,
+      recipientName,
+      recipientPhone,
+      shippingAddress,
+      shippingProvince,
+      paymentScheme,
+      paymentMethod,
+      orderStatus,
+      paidAmount,
+      finalTotal,
+      subtotal,
+      unitPrice,
+      quantity,
+      matchedProduct,
+      productPlanKey,
+      truncatedProductName,
+      categorySnapshot,
+      materialSpec: materialSpec ? materialSpec.slice(0, 120) : null,
+      sizeSpec: sizeSpec ? sizeSpec.slice(0, 120) : null,
+      customerNotes: detailCustom || null,
+      adminNotes,
+      isRepeatOrder: orderNoteType.toLowerCase().includes('repeat'),
+    });
+  }
 
-    const persistOrder = async (orderCode) =>
-      withTransaction(async (client) => {
+  let customersCreated = 0;
+  let categoriesCreated = 0;
+  let productsCreated = 0;
+  let paymentsCreated = 0;
+  let created = 0;
+
+  if (dryRun) {
+    return {
+      entity: 'orders',
+      mode,
+      dry_run: true,
+      total_rows: rows.length,
+      created: preparedRows.length,
+      updated: 0,
+      skipped,
+      failed: errors.length,
+      customers_created: plannedCustomers.size,
+      categories_created: plannedCategories.size,
+      products_created: plannedProducts.size,
+      payments_created: preparedRows.filter((r) => r.paidAmount > 0).length,
+      errors,
+    };
+  }
+
+  if (preparedRows.length > 0) {
+    const sharedPasswordHash =
+      plannedCustomers.size > 0
+        ? await bcrypt.hash(crypto.randomBytes(16).toString('hex'), env.BCRYPT_ROUNDS)
+        : null;
+
+    await withTransaction(async (client) => {
+      const insertedCustomerMap = new Map();
+      for (const [planKey, cust] of plannedCustomers.entries()) {
+        const res = await client.query(
+          `INSERT INTO users (
+             name,
+             institution_name,
+             email,
+             password_hash,
+             phone_wa,
+             address,
+             province,
+             role,
+             is_active,
+             created_at,
+             updated_at
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'customer', true, $8, $8)
+           RETURNING id, name, institution_name, email, phone_wa, address, province`,
+          [
+            cust.name,
+            cust.institution_name,
+            cust.email,
+            sharedPasswordHash,
+            cust.phone_wa,
+            cust.address,
+            cust.province,
+            cust.created_at,
+          ]
+        );
+        insertedCustomerMap.set(planKey, res.rows[0]);
+        customersCreated += 1;
+      }
+
+      const insertedCategoryMap = new Map();
+      for (const [slugKey, cat] of plannedCategories.entries()) {
+        const res = await client.query(
+          `INSERT INTO categories (name, slug)
+           VALUES ($1, $2)
+           ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name
+           RETURNING id, name, slug`,
+          [cat.name, cat.slug]
+        );
+        insertedCategoryMap.set(slugKey, res.rows[0]);
+        categoriesCreated += 1;
+      }
+
+      const insertedProductMap = new Map();
+      for (const [prodKey, prod] of plannedProducts.entries()) {
+        const catId = prod.categoryId ?? insertedCategoryMap.get(prod.categorySlug)?.id;
+        if (!catId) {
+          continue;
+        }
+        const res = await client.query(
+          `INSERT INTO products (category_id, name, base_price, is_available)
+           VALUES ($1, $2, $3, true)
+           RETURNING id, name`,
+          [catId, prod.name, prod.basePrice]
+        );
+        insertedProductMap.set(prodKey, res.rows[0]);
+        productsCreated += 1;
+      }
+
+      for (const row of preparedRows) {
+        const customer = row.resolvedCustomer || insertedCustomerMap.get(row.customerPlanKey);
+        const productRecord =
+          row.matchedProduct || (row.productPlanKey ? insertedProductMap.get(row.productPlanKey) : null);
+        const orderCode =
+          row.rawOrderCode || generateUniqueImportOrderCode(existingOrderCodes, row.orderTimestamp);
+        if (row.rawOrderCode) {
+          existingOrderCodes.add(row.rawOrderCode);
+        }
+
+        const estimatedDpAmount =
+          row.paymentScheme === 'dp_50' ? roundMoney(row.finalTotal * 0.5) : 0;
+        const paymentStatus = computePaymentStatus(row.paidAmount, row.finalTotal);
+        const itemSnapshot = [
+          {
+            product_id: productRecord ? productRecord.id : null,
+            product_name_snapshot: productRecord ? productRecord.name : row.truncatedProductName,
+            category_name_snapshot: row.categorySnapshot,
+            quantity: row.quantity,
+            material_spec: row.materialSpec,
+            size_spec: row.sizeSpec,
+            customer_notes: row.customerNotes,
+            unit_price_snapshot: row.unitPrice,
+            subtotal_snapshot: row.subtotal,
+          },
+        ];
+
         const waMessage = buildOrderMessage({
           order: {
             order_code: orderCode,
-            recipient_name: recipientName,
-            recipient_phone: recipientPhone,
-            shipping_address: shippingAddress,
-            shipping_province: shippingProvince,
-            payment_scheme: paymentScheme,
-            estimated_total: finalTotal,
+            recipient_name: row.recipientName,
+            recipient_phone: row.recipientPhone,
+            shipping_address: row.shippingAddress,
+            shipping_province: row.shippingProvince,
+            payment_scheme: row.paymentScheme,
+            estimated_total: row.finalTotal,
             estimated_dp_amount: estimatedDpAmount,
           },
           items: itemSnapshot,
           customer,
         });
 
-        const isCompleted = orderStatus === 'selesai';
+        const repeatedFromOrderId = row.isRepeatOrder
+          ? (lastOrderIdByCustomerId.get(customer.id) ?? null)
+          : null;
+        const isCompleted = row.orderStatus === 'selesai';
+        const effectiveTimestamp = row.orderTimestamp || new Date().toISOString();
+
         const orderRes = await client.query(
           `INSERT INTO orders (
              order_code,
              customer_id,
+             repeated_from_order_id,
              recipient_name,
              recipient_phone,
              shipping_address,
@@ -1068,91 +1514,98 @@ export async function importAdminOrders(rows, adminUser, { mode = 'skip', dryRun
              completed_at,
              wa_message_template,
              admin_notes,
-             confirmed_by_admin_id
+             confirmed_by_admin_id,
+             created_at,
+             updated_at
            )
            VALUES (
-             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-             CASE WHEN $14 THEN NOW() ELSE NULL END,
-             $15, $16, $17
+             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+             CASE WHEN $15 THEN $16::timestamptz ELSE NULL END,
+             $17, $18, $19, $16::timestamptz, $16::timestamptz
            )
            RETURNING id, order_code`,
           [
             orderCode,
             customer.id,
-            recipientName,
-            recipientPhone,
-            shippingAddress,
-            shippingProvince,
-            paymentScheme,
-            finalTotal,
+            repeatedFromOrderId,
+            row.recipientName,
+            row.recipientPhone,
+            row.shippingAddress,
+            row.shippingProvince,
+            row.paymentScheme,
+            row.finalTotal,
             estimatedDpAmount,
-            finalTotal,
-            paidAmount,
+            row.finalTotal,
+            row.paidAmount,
             paymentStatus,
-            orderStatus,
+            row.orderStatus,
             isCompleted,
+            effectiveTimestamp,
             waMessage,
-            adminNotes,
+            row.adminNotes,
             adminUser?.id ?? null,
           ]
         );
 
         const createdOrder = orderRes.rows[0];
-        await insertOrderItems(client, createdOrder.id, itemSnapshot);
+        lastOrderIdByCustomerId.set(customer.id, createdOrder.id);
 
-        if (paidAmount > 0) {
-          const paymentType = paidAmount >= finalTotal ? 'pelunasan' : 'dp';
+        await insertOrderItems(client, createdOrder.id, itemSnapshot, row.orderTimestamp);
+
+        if (row.paidAmount > 0) {
+          const paymentType = row.paidAmount >= row.finalTotal ? 'pelunasan' : 'dp';
           await client.query(
             `INSERT INTO payments (
                order_id,
                amount,
                payment_type,
                method,
+               paid_at,
                note,
-               recorded_by_admin_id
+               recorded_by_admin_id,
+               created_at
              )
-             VALUES ($1, $2, $3, $4, $5, $6)`,
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $5)`,
             [
               createdOrder.id,
-              paidAmount,
+              row.paidAmount,
               paymentType,
-              'import_excel',
+              row.paymentMethod,
+              effectiveTimestamp,
               'Pembayaran awal tercatat saat import pesanan',
               adminUser?.id ?? null,
             ]
           );
+          paymentsCreated += 1;
         }
 
         await recordOrderStatusLog(client, {
           orderId: createdOrder.id,
           fromStatus: null,
-          toStatus: orderStatus,
+          toStatus: row.orderStatus,
           note: 'Import pesanan dari spreadsheet',
           changedByUserId: adminUser?.id ?? null,
+          createdAt: row.orderTimestamp,
         });
 
-        return createdOrder;
-      });
-
-    if (rawOrderCode) {
-      await persistOrder(rawOrderCode);
-      existingOrderCodes.add(rawOrderCode);
-    } else {
-      const insertedOrder = await withOrderCodeRetry(persistOrder);
-      existingOrderCodes.add(insertedOrder.order_code);
-    }
-    created += 1;
+        created += 1;
+      }
+    });
   }
 
   return {
     entity: 'orders',
     mode,
-    dry_run: dryRun,
+    dry_run: false,
     total_rows: rows.length,
     created,
     updated: 0,
     skipped,
     failed: errors.length,
+    customers_created: customersCreated,
+    categories_created: categoriesCreated,
+    products_created: productsCreated,
+    payments_created: paymentsCreated,
     errors,
   };
 }

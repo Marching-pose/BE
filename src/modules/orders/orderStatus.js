@@ -33,8 +33,24 @@ export function computePaymentStatus(paidAmount, finalTotal) {
 
 export async function recordOrderStatusLog(
   dbClient,
-  { orderId, fromStatus = null, toStatus, note = null, changedByUserId = null }
+  { orderId, fromStatus = null, toStatus, note = null, changedByUserId = null, createdAt = null }
 ) {
+  if (createdAt) {
+    await dbClient.query(
+      `INSERT INTO order_status_logs (
+         order_id,
+         from_status,
+         to_status,
+         note,
+         changed_by_user_id,
+         created_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [orderId, fromStatus, toStatus, note, changedByUserId, createdAt]
+    );
+    return;
+  }
+
   await dbClient.query(
     `INSERT INTO order_status_logs (
        order_id,

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { mapProvinceToRegion } from '../../src/utils/region.js';
 import {
   buildCsvTemplate,
   normalizeHeader,
@@ -93,5 +94,17 @@ describe('spreadsheetImport utility', () => {
     const csv = buildCsvTemplate(['name', 'note'], [{ name: 'Budi', note: 'Satu, dua' }]);
     expect(csv.startsWith('\uFEFFname,note\n')).toBe(true);
     expect(csv).toContain('Budi,"Satu, dua"');
+
+    for (const region of [
+      'D.I. Yogyakarta',
+      'Jawa Non-DIY',
+      'Sumatera',
+      'Kalimantan',
+      'Sulawesi',
+      'Bali & Nusa Tenggara',
+      'Maluku & Papua',
+    ]) {
+      expect(mapProvinceToRegion(region)).toBe(region);
+    }
   });
 });

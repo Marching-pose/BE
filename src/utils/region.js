@@ -96,8 +96,19 @@ const REGION_VARIANTS = [
   ],
 ];
 
+function normalizeRegionKey(value) {
+  return String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\./g, '')
+    .replace(/\s+/g, ' ');
+}
+
 const PROVINCE_TO_REGION = new Map(
-  REGION_VARIANTS.flatMap(([region, names]) => names.map((name) => [name, region]))
+  REGION_VARIANTS.flatMap(([region, names]) => [
+    [normalizeRegionKey(region), region],
+    ...names.map((name) => [name, region]),
+  ])
 );
 
 export function mapProvinceToRegion(province) {
@@ -105,11 +116,7 @@ export function mapProvinceToRegion(province) {
     return 'Tidak diketahui';
   }
 
-  const normalized = String(province)
-    .trim()
-    .toLowerCase()
-    .replace(/\./g, '')
-    .replace(/\s+/g, ' ');
+  const normalized = normalizeRegionKey(province);
 
   return PROVINCE_TO_REGION.get(normalized) ?? 'Lainnya';
 }

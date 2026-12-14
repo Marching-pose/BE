@@ -930,7 +930,7 @@
                   "type": "file",
                   "src": "",
                   "accept": ".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                  "description": "Pilih file .xlsx atau .csv pesanan (maks 4 MB, maks 500 baris)"
+                  "description": "Pilih file .xlsx atau .csv pesanan / rekap penjualan terpadu (format data_asli.csv juga didukung: auto-buat customer, kategori, produk, order, payment & log historis, maks 4 MB, maks 500 baris)"
                 }
               ]
             },

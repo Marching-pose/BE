@@ -154,9 +154,13 @@ Lima entitas data admin kini mendukung unduh template CSV serta import massal vi
 - **Testimoni (`Testimonials`):**
   - Template: `GET /api/v1/admin/testimonials/import/template`
   - Import: `POST /api/v1/admin/testimonials/import?mode=skip&dry_run=false`
-- **Pesanan (`Orders`):**
+- **Pesanan & Rekap Penjualan Terpadu (`Orders / Sales Import`):**
   - Template: `GET /api/v1/admin/orders/import/template`
-  - Import: `POST /api/v1/admin/orders/import?mode=skip&dry_run=false` (mendukung status `dalam_produksi`/`siap_kirim`/`selesai` selama `paid_amount > 0` dan otomatis mencatat entri pembayaran + log status)
+  - Import: `POST /api/v1/admin/orders/import?mode=skip&dry_run=false`
+  - Mendukung dua format sekaligus:
+    1. Format standar (`customer_email`, `order_code`, `product_name`, `quantity`, `unit_price`, `order_status`, `paid_amount`, `payment_scheme`).
+    2. Format rekap penjualan gabungan seperti `data_asli.csv` (`ID_Pesanan`, `Tanggal`, `Nama_Pelanggan`, `Kategori_Pelanggan`, `Alamat`, `No_HP` termasuk nomor ter-masking `XXXX`, `Kategori_Produk`, `Item_Pesanan`, `Jumlah`, `Detail_Custom`, `Harga_Satuan`, `Total_Harga`, `Status_Pembayaran` = `Lunas`/`DP`/`Belum Lunas`, `Keterangan_Order`, `Momen_Kebutuhan`, `Wilayah`, `Sumber_Data`). Data otomatis masuk dan ter-tracking ke **Pelanggan**, **Kategori**, **Produk**, **Pesanan**, **Pembayaran** (sesuai `Tanggal`), **Log Status**, serta **Dashboard & Laporan Penjualan**.
+  - Field tambahan pada `data` respons import order: `customers_created`, `categories_created`, `products_created`, dan `payments_created`.
 - **Query Params & Format Respons:**
   - `?mode=skip` (default, lewati data duplikat) atau `?mode=upsert` (perbarui data eksisting untuk pelanggan/kategori/produk/testimoni).
   - `?dry_run=true` melakukan simulasi validasi tanpa menyimpan perubahan ke database.
