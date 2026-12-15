@@ -22,7 +22,64 @@ const TOP_ORDER_BY = {
   value: 'total_value DESC, total_quantity DESC',
 };
 
-export async function getSalesSummary({ from, to } = {}, now = new Date()) {
+function isAllTimeRange({ period, all_time } = {}) {
+  return period === 'all' || all_time === true;
+}
+
+export async function getSalesSummary({ from, to, period, all_time } = {}, now = new Date()) {
+  if (isAllTimeRange({ period, all_time })) {
+    const [ordersRes, paymentsRes, piutangRes, statusRes] = await Promise.all([
+      query(
+        `SELECT
+           COUNT(*) FILTER (WHERE order_status <> 'dibatalkan') AS total_orders,
+           COALESCE(SUM(final_total) FILTER (WHERE order_status <> 'dibatalkan'), 0) AS omzet,
+           to_char(MIN((created_at AT TIME ZONE 'Asia/Jakarta')::date), 'YYYY-MM-DD') AS min_date,
+           to_char(MAX((created_at AT TIME ZONE 'Asia/Jakarta')::date), 'YYYY-MM-DD') AS max_date
+         FROM orders`
+      ),
+      query(
+        `SELECT
+           COUNT(*) AS total_transactions,
+           COALESCE(SUM(amount), 0) AS pemasukan_diterima
+         FROM payments`
+      ),
+      query(
+        `SELECT COALESCE(SUM(final_total - paid_amount), 0) AS piutang
+         FROM orders
+         WHERE order_status <> 'dibatalkan'
+           AND final_total IS NOT NULL
+           AND payment_status <> 'paid'`
+      ),
+      query(
+        `SELECT order_status, COUNT(*) AS count
+         FROM orders
+         GROUP BY order_status`
+      ),
+    ]);
+
+    const totalOrders = Number(ordersRes.rows[0]?.total_orders ?? 0);
+    const omzet = roundMoney(ordersRes.rows[0]?.omzet ?? 0);
+    const totalTransactions = Number(paymentsRes.rows[0]?.total_transactions ?? 0);
+    const pemasukanDiterima = roundMoney(paymentsRes.rows[0]?.pemasukan_diterima ?? 0);
+    const piutang = roundMoney(piutangRes.rows[0]?.piutang ?? 0);
+    const averageOrderValue = totalOrders > 0 ? Math.round(omzet / totalOrders) : 0;
+
+    return {
+      period: {
+        from: ordersRes.rows[0]?.min_date ?? null,
+        to: ordersRes.rows[0]?.max_date ?? null,
+        all_time: true,
+      },
+      total_orders: totalOrders,
+      omzet,
+      total_transactions: totalTransactions,
+      pemasukan_diterima: pemasukanDiterima,
+      piutang,
+      average_order_value: averageOrderValue,
+      orders_by_status: buildOrdersByStatusMap(statusRes.rows),
+    };
+  }
+
   const { from: periodFrom, to: periodTo } = resolveReportPeriod({ from, to }, now);
 
   const [ordersRes, paymentsRes, piutangRes, statusRes] = await Promise.all([
@@ -116,11 +173,18 @@ export async function getSalesTrend({ from, to, interval = 'month' } = {}, now =
 }
 
 export async function getTopProducts(
-  { from, to, limit = 5, by = 'quantity' } = {},
+  { from, to, limit = 5, by = 'quantity', period, all_time } = {},
   now = new Date()
 ) {
-  const { from: periodFrom, to: periodTo } = resolveReportPeriod({ from, to }, now);
   const orderBy = TOP_ORDER_BY[by] || TOP_ORDER_BY.quantity;
+  const allTime = isAllTimeRange({ period, all_time });
+  const range = allTime ? null : resolveReportPeriod({ from, to }, now);
+
+  const dateFilter = allTime
+    ? ''
+    : "AND (o.created_at AT TIME ZONE 'Asia/Jakarta')::date BETWEEN $1::date AND $2::date";
+  const limitPlaceholder = allTime ? '$1' : '$3';
+  const params = allTime ? [limit] : [range.from, range.to, limit];
 
   const { rows } = await query(
     `SELECT
@@ -132,11 +196,11 @@ export async function getTopProducts(
      FROM order_items oi
      JOIN orders o ON o.id = oi.order_id
      WHERE o.order_status <> 'dibatalkan'
-       AND (o.created_at AT TIME ZONE 'Asia/Jakarta')::date BETWEEN $1::date AND $2::date
+       ${dateFilter}
      GROUP BY 1, 2
      ORDER BY ${orderBy}
-     LIMIT $3`,
-    [periodFrom, periodTo, limit]
+     LIMIT ${limitPlaceholder}`,
+    params
   );
 
   return rows.map((row) => ({
@@ -206,8 +270,16 @@ export async function getDashboardSummary(now = new Date()) {
   };
 }
 
-export async function exportOrdersCsv({ from, to, mask = true } = {}, now = new Date()) {
-  const { from: periodFrom, to: periodTo } = resolveReportPeriod({ from, to }, now);
+export async function exportOrdersCsv(
+  { from, to, mask = true, period, all_time } = {},
+  now = new Date()
+) {
+  const allTime = isAllTimeRange({ period, all_time });
+  const range = allTime ? null : resolveReportPeriod({ from, to }, now);
+  const whereClause = allTime
+    ? ''
+    : "WHERE (o.created_at AT TIME ZONE 'Asia/Jakarta')::date BETWEEN $1::date AND $2::date";
+  const params = allTime ? [] : [range.from, range.to];
 
   const { rows } = await query(
     `SELECT
@@ -228,13 +300,13 @@ export async function exportOrdersCsv({ from, to, mask = true } = {}, now = new 
      FROM order_items oi
      JOIN orders o ON o.id = oi.order_id
      JOIN users u ON u.id = o.customer_id
-     WHERE (o.created_at AT TIME ZONE 'Asia/Jakarta')::date BETWEEN $1::date AND $2::date
+     ${whereClause}
      ORDER BY o.created_at ASC, o.id ASC, oi.id ASC`,
-    [periodFrom, periodTo]
+    params
   );
 
   return {
-    filename: `orders-${periodFrom}_${periodTo}.csv`,
+    filename: allTime ? 'orders-all.csv' : `orders-${range.from}_${range.to}.csv`,
     csv: buildOrdersCsv(rows, { mask }),
   };
 }

@@ -253,5 +253,81 @@ describe('Admin Reports, Dashboard & CSV Export API', () => {
       expect(unmaskedRes.text).toContain('Budi Santoso');
       expect(unmaskedRes.text).toContain('SMAN 1 Semarang');
     });
+
+    it('supports ?period=all across sales summary, top-products, and CSV export', async () => {
+      const adminToken = signToken(1, 'admin');
+
+      mockQuery
+        .mockResolvedValueOnce({ rows: [adminUser] })
+        .mockResolvedValueOnce({
+          rows: [{ total_orders: 149, omzet: 333231000, min_date: '2025-01-03', max_date: '2026-07-11' }],
+        })
+        .mockResolvedValueOnce({ rows: [{ total_transactions: 149, pemasukan_diterima: 333231000 }] })
+        .mockResolvedValueOnce({ rows: [{ piutang: 0 }] })
+        .mockResolvedValueOnce({ rows: [{ order_status: 'selesai', count: 149 }] });
+
+      const sumAllRes = await request(app)
+        .get('/api/v1/admin/reports/sales/summary?period=all')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(sumAllRes.status).toBe(200);
+      expect(sumAllRes.body.data).toMatchObject({
+        period: { from: '2025-01-03', to: '2026-07-11', all_time: true },
+        total_orders: 149,
+        omzet: 333231000,
+        pemasukan_diterima: 333231000,
+        piutang: 0,
+      });
+
+      mockQuery
+        .mockResolvedValueOnce({ rows: [adminUser] })
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              product_name: 'Kepala Macan (Maskot Bass Drum)',
+              category_name: 'Kostum & Atribut Tim',
+              total_quantity: 20,
+              order_count: 15,
+              total_value: 60000000,
+            },
+          ],
+        });
+
+      const topAllRes = await request(app)
+        .get('/api/v1/admin/reports/sales/top-products?period=all&limit=20&by=value')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(topAllRes.status).toBe(200);
+      expect(topAllRes.body.data[0].total_value).toBe(60000000);
+      expect(mockQuery.mock.calls[6][1]).toEqual([20]);
+
+      mockQuery
+        .mockResolvedValueOnce({ rows: [adminUser] })
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              order_code: 'MP-2025-001',
+              created_at: '2025-01-03T05:00:00.000Z',
+              order_status: 'selesai',
+              payment_status: 'paid',
+              payment_scheme: 'full_payment',
+              customer_name: 'Siti Aminah',
+              institution_name: 'TK ABA Karangkajen',
+              product_name: 'Baju Seragam Drumband',
+              category_name: 'Kostum & Atribut Tim',
+              quantity: 17,
+              unit_price: 168000,
+              subtotal: 2856000,
+              final_total: 2856000,
+              paid_amount: 2856000,
+            },
+          ],
+        });
+
+      const csvAllRes = await request(app)
+        .get('/api/v1/admin/reports/export/orders.csv?period=all&mask=false')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(csvAllRes.status).toBe(200);
+      expect(csvAllRes.headers['content-disposition']).toContain('filename="orders-all.csv"');
+      expect(csvAllRes.text).toContain('MP-2025-001');
+    });
   });
 });

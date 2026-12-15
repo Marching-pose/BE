@@ -137,6 +137,11 @@ deleteTestimonial: (id) =>
     ```
 - **List Order Admin (`GET /api/v1/admin/orders`) & Detail (`GET /api/v1/admin/orders/:id`):**
   - List sudah menyertakan array `items[]` sehingga kolom spesifikasi ringkas di tabel admin otomatis terisi, dan detail order menyertakan `status_logs[]`.
+- **Laporan Kumulatif Semua Waktu (`?period=all` atau `?all_time=true`):**
+  - `GET /api/v1/admin/reports/sales/summary?period=all`
+  - `GET /api/v1/admin/reports/sales/top-products?period=all&limit=20&by=value`
+  - `GET /api/v1/admin/reports/export/orders.csv?period=all&mask=false`
+  - Tanpa parameter, laporan tetap memakai rentang default bulan berjalan (WIB) agar backward-compatible. Dengan `period=all`, batas 366 hari tidak berlaku dan seluruh data historis (`2025` sampai sekarang) dikembalikan sekaligus.
 - **Perbaikan `PATCH /api/v1/admin/orders/:id/status`:**
   - Bug PostgreSQL `42P08` pada transisi status ke `selesai` (maupun status lain) sudah diperbaiki sehingga `200 OK` kembali normal lengkap dengan pengisian `completed_at` dan `order_status_logs`.
 

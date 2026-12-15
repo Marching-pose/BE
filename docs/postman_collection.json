@@ -1021,6 +1021,19 @@
           }
         },
         {
+          "name": "Sales Summary (All Time)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/admin/reports/sales/summary?period=all"
+          }
+        },
+        {
           "name": "Sales Trend",
           "request": {
             "method": "GET",
@@ -1109,6 +1122,19 @@
               }
             ],
             "url": "{{base_url}}/admin/reports/export/orders.csv?mask=true"
+          }
+        },
+        {
+          "name": "Export Orders CSV (All Time)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/admin/reports/export/orders.csv?period=all&mask=true"
           }
         }
       ]
